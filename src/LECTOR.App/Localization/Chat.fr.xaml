@@ -141,4 +141,7 @@
     <sys:String x:Key="Chat.ReadingActionRemove">Retirer ce raccourci</sys:String>
     <sys:String x:Key="Chat.PastedImage">Image collée</sys:String>
     <sys:String x:Key="Chat.Home">Retour à l’accueil</sys:String>
+    <sys:String x:Key="Tray.More">Plus</sys:String>
+    <sys:String x:Key="Tray.Capture">Capture d’écran</sys:String>
+    <sys:String x:Key="Tray.NoMore">Aucun autre élément</sys:String>
 </ResourceDictionary>

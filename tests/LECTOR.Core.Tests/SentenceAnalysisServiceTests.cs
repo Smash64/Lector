@@ -11,6 +11,59 @@ public sealed class SentenceAnalysisServiceTests
 {
     private static readonly JsonSerializerOptions WireJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    [Theory]
+    [InlineData("M. Proust lit la p. 15. Puis il écrit.", "M. Proust lit la p. 15.|Puis il écrit.")]
+    [InlineData("« Il fait 3.14 degrés. » Elle sort.", "« Il fait 3.14 degrés. »|Elle sort.")]
+    [InlineData("Il dit « Viens ! » puis sort. Enfin… il revient.", "Il dit « Viens ! » puis sort.|Enfin… il revient.")]
+    [InlineData("J. R. Smith visits example.org. He reads e.g. fiction.", "J. R. Smith visits example.org.|He reads e.g. fiction.")]
+    [InlineData("先读。再想！“最后呢？” 下一句", "先读。|再想！|“最后呢？”|下一句")]
+    [InlineData("Les chambres ; l’hiver : la nuit.", "Les chambres ; l’hiver : la nuit.")]
+    public void SentenceBoundariesKeepInternalStopsAndClosingPunctuation(string source, string expected) =>
+        Assert.Equal(expected.Split('|'), SentenceBoundaries.Split(source).Select(s => source.Substring(s.StartOffset, s.Length)));
+
+    [Fact]
+    public async Task SeparateRequestsKeepRepeatedSentencesAtDistinctPositionsInOneForest()
+    {
+        const string source = "  Été 🌅.\r\nÉté 🌅.  Il pleut.";
+        var provider = new FakeProvider(AiConnectionStatus.Connected);
+        var result = Assert.IsType<SentenceAnalysisResult>(await new SentenceAnalysisService(provider)
+            .AnalyzeAsync(source, "fr", null, "fixture", "low"));
+        Assert.Equal(new[] { "Il pleut.", "Été 🌅.", "Été 🌅." }.Order(), provider.Seen.Order());
+        var forest = result.Result.Analysis;
+        Assert.Empty(result.Result.Issues);
+        Assert.Equal(source, forest.OriginalText);
+        Assert.Equal(SentenceBoundaries.Split(source), forest.Nodes.Select(n => n.Span));
+        Assert.All(forest.Nodes, n => Assert.Null(n.ParentId));
+        Assert.Equal(3, forest.Nodes.Select(n => n.Id).Distinct().Count());
+        var reopened = LegacyAnalysisAdapter.Convert(source, result.Raw);
+        Assert.Empty(reopened.Issues);
+        Assert.Equal(forest.Nodes.Select(n => (n.Id, n.Text, n.Span)), reopened.Analysis.Nodes.Select(n => (n.Id, n.Text, n.Span)));
+    }
+
+    [Fact]
+    public async Task DisjointClausesWithinOneSentenceStillHaveOneGraphRootPerSentence()
+    {
+        const string source = "Je lis et je dors. Je lis et je dors.";
+        const string raw = """{"nodes":[[1,null,"MainClause",0,6],[2,null,"MainClause",10,17]]}""";
+        var provider = new PausedProvider(raw);
+        provider.Release.SetResult("");
+        var result = await new SentenceAnalysisService(provider).AnalyzeAsync(source, "fr", null, null, null);
+        var forest = Assert.IsType<SentenceAnalysisResult>(result).Result.Analysis;
+        var roots = forest.Nodes.Where(n => n.ParentId is null).ToArray();
+        Assert.Equal(2, roots.Length);
+        Assert.Equal(SentenceBoundaries.Split(source), roots.Select(n => n.Span));
+        Assert.All(roots, n => Assert.Equal(2, n.ChildIds.Count));
+    }
+
+    [Fact]
+    public async Task FailureInOneSentenceNeverReturnsAnIncompleteForest()
+    {
+        var provider = new PausedProvider("@fr\n0 S|主干|Je lis\n1 V|动词|lis\n@end");
+        provider.Release.SetResult("");
+        await Assert.ThrowsAsync<InvalidDataException>(() => new SentenceAnalysisService(provider)
+            .AnalyzeAsync("Je lis. Elle dort.", "fr", null, null, null));
+    }
+
     [Fact]
     public async Task RequestKeepsOriginalAndRepeatedUnicodeOccurrencesWithoutChatHistory()
     {
@@ -60,8 +113,8 @@ public sealed class SentenceAnalysisServiceTests
     [InlineData(true, true)]
     public async Task ReturnsOneCompleteAnalysisOnceTheTransportFinishes(bool longPassage, bool compact)
     {
-        const string opening = "Je lis.";
-        var source = longPassage ? opening + string.Concat(Enumerable.Repeat(" Pourtant, les chambres reviennent à l’esprit.", 12)) : opening;
+        var opening = longPassage ? "Je lis," : "Je lis.";
+        var source = longPassage ? opening + string.Concat(Enumerable.Repeat(" et les chambres reviennent à nouveau à l’esprit", 12)) + "." : opening;
         var prefix = compact ? CompactPrefix : StructurePrefix;
         var provider = new PausedProvider(prefix[..^4], prefix[^4..]);
         var service = new SentenceAnalysisService(provider);
@@ -346,6 +399,144 @@ public sealed class SentenceAnalysisServiceTests
         Assert.Equal("3", result.Analysis.Nodes[3].ParentId);
     }
 
+    [Fact]
+    public void PreviewWaitsForAWholeRowAndForContextThatDisambiguatesTheFirstAttachment()
+    {
+        var seen = new List<SentenceSpinePreview>();
+        var reader = new SentenceOutlineReader.PreviewReader("Ces sons qui – comme des oiseaux qui volent – nous enchantent.",
+            new InlineProgress(seen.Add));
+        foreach (var ch in "```text\r\n@fr\r\n0 S|主干|Ces sons")
+            reader.Append(ch.ToString());
+        Assert.Empty(seen);
+        reader.Append("\r\n1 R|修饰 sons|qui … nous enchantent\n");
+        Assert.Equal(new("主干", "Ces sons"), Assert.Single(seen));
+        reader.Append("2 I|插入比较|comme des oiseaux\n3 R|修饰 oiseaux|qui volent\n@end\n");
+        Assert.Equal(new("主干", "Ces sons", "修饰 sons", "qui … nous enchantent"), seen[1]);
+        Assert.Equal(2, seen.Count);
+    }
+
+    [Theory]
+    [InlineData("@fr\n0 S|主干|ici\n", "Ici ou ici")]
+    [InlineData("@fr\n0 S|主干|mot inventé\n", "Le mot exact")]
+    [InlineData("@fr\n0 S|主干|👩\n", "👩🏽‍💻 travaille")]
+    [InlineData("@fr\n0 S|主干|alpha … x … omega\n", "Alpha x puis x omega")]
+    [InlineData("{\"outline\":\n", "Je lis.")]
+    public void PreviewSilentlyDefersAmbiguousOrIncompleteText(string prefix, string source)
+    {
+        var seen = new List<SentenceSpinePreview>();
+        new SentenceOutlineReader.PreviewReader(source, new InlineProgress(seen.Add)).Append(prefix);
+        Assert.Empty(seen);
+    }
+
+    [Fact]
+    public async Task CompactAndVerbatimProustReplaysProduceTheSameTreeBeforeAndAfterPreview()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "SentenceSamples");
+        var source = SentenceSourceCleaner.Prepare(File.ReadAllText(Path.Combine(folder, "Proust-odeurs.txt")));
+        var outline = File.ReadAllText(Path.Combine(folder, "Proust-odeurs-outline.txt"));
+        var shorter = outline
+            .Replace("les vertus, la sagesse, les habitudes, toute une vie secrète, invisible, surabondante et morale", "les vertus, ~ et morale")
+            .Replace("gelée exquise, industrieuse et limpide de tous les fruits de l’année", "gelée exquise, ~ de l’année")
+            .Replace("corrigeant le piquant de la gelée blanche … par la douceur du pain chaud", "corrigeant le ~ gelée blanche … par la ~ pain chaud");
+        var expected = SentenceAnalysisBalance.Prepare(LegacyAnalysisAdapter.Convert(source, outline).Analysis);
+        Assert.Equal(26, expected.Nodes.Count);
+        Assert.True(shorter.Length < outline.Length);
+        foreach (var text in new[] { outline, shorter })
+        {
+            var end = text.IndexOf("@end", StringComparison.Ordinal);
+            var provider = new PausedProvider(text[..end]);
+            var seen = new List<SentenceSpinePreview>();
+            var pending = new SentenceAnalysisService(provider).AnalyzeAsync(source, "zh-Hans", null, null, null,
+                default, new InlineProgress(seen.Add));
+            try
+            {
+                await provider.Waiting.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                Assert.False(pending.IsCompleted);
+                Assert.Equal("C’étaient de ces chambres de province", seen[0].Head);
+                Assert.Equal("qui … nous enchantent des mille odeurs", seen[^1].BranchHead);
+            }
+            finally { provider.Release.TrySetResult(text[end..]); }
+            var result = Assert.IsType<SentenceAnalysisResult>(await pending);
+            Assert.Empty(result.Result.Issues);
+            Assert.Equal(JsonSerializer.Serialize(expected.Nodes), JsonSerializer.Serialize(result.Result.Analysis.Nodes));
+            Assert.Equal(JsonSerializer.Serialize(expected.Segments), JsonSerializer.Serialize(result.Result.Analysis.Segments));
+        }
+    }
+
+    [Fact]
+    public async Task AmbiguousCompactEndpointsRetryOnceInFullWithoutDroppingTheBranch()
+    {
+        const string source = "Je lis les notes du matin au bureau et les notes du soir au bureau.";
+        const string compact = "@fr\n0 S|主干|Je lis\n1 N|名词组|les notes ~ au bureau\n@end";
+        var provider = new PausedProvider(compact)
+        {
+            FullQuoteResponse = compact.Replace("les notes ~ au bureau", "les notes du soir au bureau")
+        };
+        provider.Release.SetResult("");
+        var result = Assert.IsType<SentenceAnalysisResult>(await new SentenceAnalysisService(provider)
+            .AnalyzeAsync(source, null, null, "configured", "high"));
+        Assert.Equal(SentenceQuoteMode.Verbatim, provider.Request!.SentenceQuotes);
+        Assert.Equal(("configured", "high"), (provider.Request.ModelId, provider.Request.ReasoningEffort));
+        Assert.Equal(2, provider.Streams);
+        Assert.Empty(result.Result.Issues);
+        Assert.Equal("les notes du soir au bureau", result.Result.Analysis.Nodes[1].Text);
+
+        var stillAmbiguous = new PausedProvider(compact) { FullQuoteResponse = compact };
+        stillAmbiguous.Release.SetResult("");
+        await Assert.ThrowsAsync<InvalidDataException>(() => new SentenceAnalysisService(stillAmbiguous)
+            .AnalyzeAsync(source, null, null, "configured", "high"));
+        Assert.Equal(2, stillAmbiguous.Streams);
+    }
+
+    [Theory]
+    [InlineData("…,")]
+    [InlineData("… ; …, et …")]
+    [InlineData("… ; … .")]
+    public void PunctuationAfterAnElidedFrenchParentDoesNotAbsorbOrOrphanItsChildren(string suffix)
+    {
+        const string source = "Je revois cette chambre, parfois au contraire celle, petite et sombre, où la pendule sonnait.";
+        var raw = $"@fr\n0 S|主干|Je revois cette chambre\n1 A|另一间|parfois au contraire celle, {suffix}\n2 D|外观|petite et sombre\n2 R|关系从句|où la pendule sonnait\n@end";
+        var result = LegacyAnalysisAdapter.Convert(source, raw);
+        Assert.Empty(result.Issues);
+        Assert.Equal(["3", "4"], result.Analysis.Nodes[1].ChildIds);
+        Assert.Equal("parfois au contraire celle,", result.Analysis.Nodes[1].Head);
+    }
+
+    private sealed class InlineProgress(Action<SentenceSpinePreview> report) : IProgress<SentenceSpinePreview>
+    {
+        public void Report(SentenceSpinePreview value) => report(value);
+    }
+
+    [Fact]
+    public void CompactQuotationsAreLimitedToTheMeasuredPassageSizeAndLiteralTildesRoundTrip()
+    {
+        Assert.Equal(SentenceQuoteMode.Standard, SentenceAnalysisService.QuoteModeFor(new string('a', 799)));
+        Assert.Equal(SentenceQuoteMode.Endpoints, SentenceAnalysisService.QuoteModeFor(new string('a', 800)));
+        Assert.Equal(SentenceQuoteMode.Endpoints, SentenceAnalysisService.QuoteModeFor(new string('a', 1600)));
+        Assert.Equal(SentenceQuoteMode.Standard, SentenceAnalysisService.QuoteModeFor(new string('a', 1601)));
+        Assert.Equal(SentenceAnalysisService.LongInstructions, SentenceAnalysisService.Prompt(true, SentenceQuoteMode.Standard));
+
+        const string source = "The label reads x ~ y.";
+        Assert.Equal(SentenceQuoteMode.Verbatim, SentenceAnalysisService.QuoteModeFor(source));
+        var literal = LegacyAnalysisAdapter.Convert(source, "@en\n0 S|main|The label reads\n1 N|label|x ~ y\n@end");
+        Assert.Empty(literal.Issues);
+        Assert.Equal("x ~ y", literal.Analysis.Nodes[1].Head);
+    }
+
+    [Fact]
+    public async Task ACompactPassageCannotCommitAPartialTreeWithALostAttachment()
+    {
+        var source = "Je lis le livre " + new string('a', 810) + " chaque soir.";
+        const string first = "@fr\n0 S|主干|Je lis\n1 N|宾语|le livre\n1 D|时间|un matin inventé\n@end";
+        var provider = new PausedProvider(first) { FullQuoteResponse = first.Replace("un matin inventé", "chaque soir") };
+        provider.Release.TrySetResult("");
+        var result = await new SentenceAnalysisService(provider).AnalyzeAsync(source, "zh-Hans", null, null, null);
+        Assert.Equal(2, provider.Streams);
+        Assert.NotNull(result);
+        Assert.Empty(result.Result.Issues);
+        Assert.Equal("chaque soir", result.Result.Analysis.Nodes[2].Head);
+    }
+
     [Theory]
     [InlineData("{\"outline\":[]}")]
     [InlineData("{\"outline\":[[0,\"Sentence\",\"titre\",\"Imaginaire\"]]}")]
@@ -418,6 +609,7 @@ public sealed class SentenceAnalysisServiceTests
 
     private sealed class FakeProvider(AiConnectionStatus status) : IAiProvider
     {
+        public System.Collections.Concurrent.ConcurrentBag<string> Seen { get; } = [];
         public AiRequest? Request { get; private set; }
         public Task<AiConnectionStatus> GetStatusAsync(CancellationToken ct) => Task.FromResult(status);
         public Task<IReadOnlyList<AiModelInfo>> GetModelsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<AiModelInfo>>([]);
@@ -432,6 +624,7 @@ public sealed class SentenceAnalysisServiceTests
             ct.ThrowIfCancellationRequested();
             using var input = JsonDocument.Parse(request.Text);
             var source = input.RootElement.GetProperty("source").GetString()!;
+            Seen.Add(source);
             yield return new AiStreamEvent("{\"nodes\":[");
             yield return new AiStreamEvent($"[1,null,\"Sentence\",0,{source.Length}]]}}");
         }
@@ -439,6 +632,8 @@ public sealed class SentenceAnalysisServiceTests
 
     private sealed class PausedProvider(params string[] initial) : IAiProvider
     {
+        public int Streams { get; private set; }
+        public string? FullQuoteResponse { get; init; }
         public AiRequest? Request { get; private set; }
         public TaskCompletionSource<string> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -451,6 +646,12 @@ public sealed class SentenceAnalysisServiceTests
             [EnumeratorCancellation] CancellationToken ct)
         {
             Request = request;
+            Streams++;
+            if (request.SentenceQuotes == SentenceQuoteMode.Verbatim && FullQuoteResponse is { } full)
+            {
+                yield return new AiStreamEvent(full);
+                yield break;
+            }
             foreach (var piece in initial)
                 yield return new AiStreamEvent(piece) { ModelId = "resolved-model" };
             Waiting.TrySetResult();

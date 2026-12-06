@@ -23,8 +23,11 @@ internal static partial class Probe
             var second = LegacyAnalysisAdapter.Convert(SourceOf(longSample), longSample).Analysis;
             await Invoke("SaveAsync", first, null);
             await Invoke("SaveAsync", second, null);
+            var recents = ((IEnumerable)(await Invoke("ListRecentAsync", 1, CancellationToken.None))!).Cast<object>().ToArray();
             var initial = await Invoke("ListArchiveAsync") ?? throw new InvalidOperationException("Archive returned no snapshot.");
             var originalEntries = Items(initial, "Entries");
+            Require(recents.Length == 1 && Equals(Property(recents[0], "Path"), Property(originalEntries[0], "Path")),
+                "Tray history did not apply its limit in newest-first order.");
             Require(originalEntries.Length == 2 && Items(initial, "Categories").Length == 0 &&
                 originalEntries.All(entry => Property(entry, "CategoryId") is null),
                 "Legacy analyses did not appear in the uncategorized archive.");

@@ -206,6 +206,15 @@ public partial class SentenceStudioView : UserControl
 
     private void LocaleChanged(object? sender, EventArgs e) => RefreshPanels();
 
+    internal void ShowSpinePreview(SentenceSpinePreview? preview)
+    {
+        SpinePreviewPanel.DataContext = preview;
+        SpinePreviewPanel.Visibility = preview is null ? Visibility.Collapsed : Visibility.Visible;
+        PreviewBranch.Visibility = preview?.BranchHead is null ? Visibility.Collapsed : Visibility.Visible;
+        EmptyAnalysis.Visibility = preview is null && BlocksList.Visibility != Visibility.Visible && GraphHost.Visibility != Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private static void SetActionLabel(Button button, string label, string? hint = null)
     {
         button.SetResourceReference(AutomationProperties.NameProperty, label);
@@ -237,7 +246,7 @@ public partial class SentenceStudioView : UserControl
             GraphHost.Visibility = showGraph ? Visibility.Visible : Visibility.Collapsed;
             var showBlocks = mode == StudioMode.Blocks && nodes.Count > 0;
             BlocksList.Visibility = showBlocks ? Visibility.Visible : Visibility.Collapsed;
-            EmptyAnalysis.Visibility = nodes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            EmptyAnalysis.Visibility = nodes.Count == 0 && SpinePreviewPanel.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
 
             if (!SameVisibleShape(renderedNodes, nodes))
                 renderedNodes = nodes;

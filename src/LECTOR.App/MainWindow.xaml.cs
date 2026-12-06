@@ -86,7 +86,9 @@ public partial class MainWindow : Window
 
     private void Home_Click(object sender, RoutedEventArgs e) => ShowHome();
 
-    private void SentenceStudio_Click(object sender, RoutedEventArgs e) =>
+    private void SentenceStudio_Click(object sender, RoutedEventArgs e) => ShowSentenceStudio();
+
+    internal SentenceStudioWorkspace ShowSentenceStudio() =>
         studioSessions.Show(this, MainNavigation, SentenceStudioHost, conversations);
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
@@ -148,10 +150,13 @@ public partial class MainWindow : Window
     }
 
     private void Float_Click(object sender, RoutedEventArgs args) => FloatRequested?.Invoke();
-    private void New_Click(object sender, RoutedEventArgs args)
+    private void New_Click(object sender, RoutedEventArgs args) => StartNewChat();
+
+    internal void StartNewChat()
     {
         if (conversations.StartNewDraft())
         {
+            studioSessions.Hide(this);
             ChatCategoryFilter.SelectedIndex = 0;
             ShowChats();
         }
@@ -189,9 +194,17 @@ public partial class MainWindow : Window
             else ConversationCards.SelectedItems.Add(row);
             return;
         }
-        await conversations.SelectAsync(row.Id);
-        if (conversations.ActiveId == row.Id)
+        await OpenChatAsync(row.Id);
+    }
+
+    internal async Task OpenChatAsync(Guid id)
+    {
+        await conversations.SelectAsync(id);
+        if (conversations.ActiveId == id)
+        {
+            studioSessions.Hide(this);
             ShowChats();
+        }
     }
 
     private void ChatCardMenu_Opened(object sender, RoutedEventArgs args)

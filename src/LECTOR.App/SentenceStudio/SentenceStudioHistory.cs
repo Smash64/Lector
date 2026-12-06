@@ -14,7 +14,7 @@ internal sealed record SentenceAnalysisOptions(string ResponseLanguage, string T
 internal sealed class SentenceStudioHistory(string dataDirectory)
 {
     internal const string FolderName = "SentenceStudioHistory";
-    private const int OutlineVersion = 1;
+    private const int OutlineVersion = 2;
     private const int PreviewLength = 82;
     private readonly string directory = Path.Combine(dataDirectory, FolderName);
     private readonly object archiveGate = new();
@@ -81,7 +81,8 @@ internal sealed class SentenceStudioHistory(string dataDirectory)
                 using var document = JsonDocument.Parse(json);
                 var root = document.RootElement;
                 if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("outlineVersion", out var version) ||
-                    version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var number) || number != OutlineVersion ||
+                    version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var number) ||
+                    (number != OutlineVersion && !(number == 1 && SentenceBoundaries.Split(source).Count <= 1)) ||
                     !root.TryGetProperty("options", out var stored) || stored.Deserialize<SentenceAnalysisOptions>(Format) != options)
                     return null;
 
@@ -96,6 +97,9 @@ internal sealed class SentenceStudioHistory(string dataDirectory)
         }, ct);
 
     internal Task<IReadOnlyList<Entry>> ListAsync() => Task.Run(() => ReadEntries());
+
+    internal Task<IReadOnlyList<Entry>> ListRecentAsync(int count, CancellationToken ct) =>
+        Task.Run(() => ReadEntries(limit: count, ct: ct), ct);
 
     internal Task<Archive> ListArchiveAsync() => Task.Run(() =>
     {
@@ -153,14 +157,16 @@ internal sealed class SentenceStudioHistory(string dataDirectory)
         });
     }
 
-    private IReadOnlyList<Entry> ReadEntries(IReadOnlyDictionary<string, Guid>? memberships = null)
+    private IReadOnlyList<Entry> ReadEntries(IReadOnlyDictionary<string, Guid>? memberships = null,
+        int limit = int.MaxValue, CancellationToken ct = default)
     {
-        if (!Directory.Exists(directory))
+        if (limit <= 0 || !Directory.Exists(directory))
             return [];
 
         var entries = new List<Entry>();
         foreach (var file in new DirectoryInfo(directory).EnumerateFiles("*.jsonl").OrderByDescending(file => file.LastWriteTimeUtc))
         {
+            ct.ThrowIfCancellationRequested();
             try
             {
                 using var reader = Open(file.FullName);
@@ -169,6 +175,8 @@ internal sealed class SentenceStudioHistory(string dataDirectory)
                     var category = memberships?.GetValueOrDefault(file.Name) ?? Guid.Empty;
                     entries.Add(new Entry(file.FullName, Preview(source), file.LastWriteTime)
                         { CategoryId = category == Guid.Empty ? null : category });
+                    if (entries.Count == limit)
+                        break;
                 }
             }
             catch (Exception error) when (error is FileNotFoundException or JsonException) { }

@@ -19,10 +19,14 @@ internal sealed class SentenceStudioSessions(string dataDirectory) : IDisposable
 
     internal bool IsOpen(Window window) => activeHost?.Window == window;
 
-    internal void Show(Window window, FrameworkElement navigation, ContentControl slot, ConversationManager conversations)
+    internal Task<IReadOnlyList<SentenceStudioHistory.Entry>> ListRecentAsync(int count, CancellationToken ct) =>
+        history.ListRecentAsync(count, ct);
+
+    internal SentenceStudioWorkspace Show(Window window, FrameworkElement navigation, ContentControl slot,
+        ConversationManager conversations)
     {
         if (IsOpen(window))
-            return;
+            return workspace!;
 
         Detach();
         var created = workspace is null;
@@ -51,6 +55,7 @@ internal sealed class SentenceStudioSessions(string dataDirectory) : IDisposable
         slot.Visibility = Visibility.Visible;
         if (created)
             workspace.Open(conversations, history);
+        return workspace;
     }
 
     internal bool TryEscape(Window window)

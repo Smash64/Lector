@@ -5,17 +5,23 @@ using System.Text.Json;
 namespace Lector.Core.SentenceStudio;
 
 /// <summary>Aligns an ordered reading outline to the source. Only the linguistic decisions come from the model.</summary>
-internal sealed class SentenceOutlineReader
+internal sealed partial class SentenceOutlineReader
 {
-    private sealed record Row(string Id, SyntaxNodeType Type, string Label, string[] Pieces)
+    private readonly record struct Anchor(string Text, bool RestoreGap);
+    private sealed record Row(string Id, SyntaxNodeType Type, string Label, Anchor[] Pieces)
     {
         internal List<Row> Children { get; } = [];
     }
 
-    private readonly record struct Match(int Start, int End, string? Head);
+    private readonly record struct Match(int Start, int End, string? Head, int[]? Positions = null)
+    {
+        public bool AgreesWith(Match? other) => other is { } match && Start == match.Start && End == match.End &&
+            Positions.AsSpan().SequenceEqual(match.Positions);
+    }
     private readonly string original;
     private readonly string searchable;
     private readonly int[] originalOffsets;
+    private readonly bool[] boundaries;
     private readonly HashSet<string> issues;
     private readonly List<SyntaxNode> nodes = [];
 
@@ -26,6 +32,7 @@ internal sealed class SentenceOutlineReader
         var offsets = new List<int>(source.Length + 1);
         searchable = Normalize(source, offsets);
         originalOffsets = offsets.ToArray();
+        boundaries = SentenceAnalysisValidator.TextBoundaries(source);
     }
 
     internal static IReadOnlyList<SyntaxNode> Read(string source, JsonElement outline, HashSet<string> issues)
@@ -51,12 +58,12 @@ internal sealed class SentenceOutlineReader
             }
             var type = Enum.TryParse<SyntaxNodeType>(item[1].GetString(), true, out var parsed) && Enum.IsDefined(parsed)
                 ? parsed : SyntaxNodeType.Other;
-            AddRow(roots, stack, ++count, depth, type, item[2].GetString()!, item[3].GetString()!);
+            AddRow(roots, stack, depth, CreateRow(++count, depth, type, item[2].GetString()!, item[3].GetString()!, compact: false));
         }
         return Align(source, issues, roots, count);
     }
 
-    internal static bool TryReadLines(SentenceAnalysis analysis, string payload, HashSet<string> issues,
+    internal static bool TryReadLines(SentenceAnalysis analysis, string payload, HashSet<string> issues, bool compactQuotes,
         out SentenceAnalysis result)
     {
         var body = payload.AsSpan().Trim();
@@ -72,7 +79,7 @@ internal sealed class SentenceOutlineReader
         var lines = body.EnumerateLines();
         lines.MoveNext();
         var language = lines.Current.Trim()[1..].Trim();
-        if (language.Length is < 2 or > 35 || language.ContainsAnyExcept("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-"))
+        if (!IsLanguageTag(language))
         {
             issues.Add("outline:invalid-language");
             return true;
@@ -81,6 +88,7 @@ internal sealed class SentenceOutlineReader
         var stack = new List<Row>();
         var count = 0;
         var complete = false;
+        compactQuotes &= !analysis.OriginalText.Contains(" ~ ", StringComparison.Ordinal);
         while (lines.MoveNext())
         {
             var line = lines.Current.Trim();
@@ -90,28 +98,14 @@ internal sealed class SentenceOutlineReader
                 complete = true;
                 continue;
             }
-            var space = line.IndexOf(' ');
-            var firstPipe = line.IndexOf('|');
-            var secondPipe = firstPipe < 0 ? -1 : line[(firstPipe + 1)..].IndexOf('|');
             if (complete || count >= SentenceAnalysisValidator.MaximumItemsPerLayer ||
-                space < 1 || firstPipe <= space + 1 || secondPipe < 0 ||
-                !int.TryParse(line[..space], NumberStyles.None, CultureInfo.InvariantCulture, out var depth) ||
-                depth > stack.Count || depth > 48)
+                !TryReadRow(line, count + 1, stack.Count, out var depth, out var row, compactQuotes))
             {
                 issues.Add("outline:invalid-row");
                 return true;
             }
-            secondPipe += firstPipe + 1;
-            var type = line[(space + 1)..firstPipe].Trim() switch
-            {
-                "S" => SyntaxNodeType.Sentence, "M" => SyntaxNodeType.MainClause,
-                "R" => SyntaxNodeType.SubordinateClause, "C" => SyntaxNodeType.CoordinateClause,
-                "N" => SyntaxNodeType.NounPhrase, "V" => SyntaxNodeType.VerbPhrase,
-                "A" => SyntaxNodeType.Apposition, "I" => SyntaxNodeType.Parenthetical,
-                "D" => SyntaxNodeType.Modifier, "P" => SyntaxNodeType.Complement, _ => SyntaxNodeType.Other
-            };
-            AddRow(roots, stack, ++count, depth, type, line[(firstPipe + 1)..secondPipe].Trim().ToString(),
-                line[(secondPipe + 1)..].Trim().ToString());
+            count++;
+            AddRow(roots, stack, depth, row);
         }
         if (!complete || count == 0)
         {
@@ -127,13 +121,63 @@ internal sealed class SentenceOutlineReader
         return true;
     }
 
-    private static void AddRow(List<Row> roots, List<Row> stack, int count, int depth, SyntaxNodeType type,
-        string label, string head)
+    private static bool IsLanguageTag(ReadOnlySpan<char> tag) =>
+        tag.Length is >= 2 and <= 35 && !tag.ContainsAnyExcept("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-");
+
+    private static bool TryReadRow(ReadOnlySpan<char> line, int number, int maxDepth, out int depth, out Row row,
+        bool compact)
     {
-        var pieces = head.Replace("[…]", "…", StringComparison.Ordinal).Replace("[...]", "…", StringComparison.Ordinal)
-            .Replace("...", "…", StringComparison.Ordinal).Split('…', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Select(piece => Normalize(piece)).ToArray();
-        var row = new Row(count.ToString(CultureInfo.InvariantCulture), depth == 0 ? SyntaxNodeType.Sentence : type, label, pieces);
+        row = null!;
+        depth = 0;
+        var space = line.IndexOf(' ');
+        var first = line.IndexOf('|');
+        var second = first < 0 ? -1 : line[(first + 1)..].IndexOf('|');
+        if (space < 1 || first <= space + 1 || second < 0 ||
+            !int.TryParse(line[..space], NumberStyles.None, CultureInfo.InvariantCulture, out depth) || depth > maxDepth || depth > 48)
+            return false;
+        second += first + 1;
+        var type = line[(space + 1)..first].Trim() switch
+        {
+            "S" => SyntaxNodeType.Sentence, "M" => SyntaxNodeType.MainClause,
+            "R" => SyntaxNodeType.SubordinateClause, "C" => SyntaxNodeType.CoordinateClause,
+            "N" => SyntaxNodeType.NounPhrase, "V" => SyntaxNodeType.VerbPhrase,
+            "A" => SyntaxNodeType.Apposition, "I" => SyntaxNodeType.Parenthetical,
+            "D" => SyntaxNodeType.Modifier, "P" => SyntaxNodeType.Complement, _ => SyntaxNodeType.Other
+        };
+        var label = line[(first + 1)..second].Trim().ToString();
+        var head = line[(second + 1)..].Trim().ToString();
+        row = CreateRow(number, depth, type, label, head, compact);
+        return true;
+    }
+
+    private static Row CreateRow(int number, int depth, SyntaxNodeType type, string label, string head, bool compact)
+    {
+        var display = head.Replace("[…]", "…", StringComparison.Ordinal).Replace("[...]", "…", StringComparison.Ordinal)
+            .Replace("...", "…", StringComparison.Ordinal);
+        var fragments = display.Split('…', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var anchors = new List<Anchor>(fragments.Length);
+        for (var index = 0; index < fragments.Length; index++)
+        {
+            var fragment = fragments[index];
+            // "chambres … ; …, et …" sketches children. Its dangling separators cannot locate source words.
+            if (fragments.Length > 1 && fragment.All(c => char.IsPunctuation(c) || char.IsWhiteSpace(c)))
+                continue;
+            if (anchors.Count > 0 && index == fragments.Length - 1 && display.EndsWith('…') &&
+                fragment.Trim(' ', ',', ';', ':') is "et" or "ou" or "and" or "or") continue;
+            if (compact && fragment.Contains(" ~ ", StringComparison.Ordinal))
+            {
+                var endpoints = fragment.Split(" ~ ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                for (var i = 0; i < endpoints.Length; i++)
+                    anchors.Add(new(Normalize(endpoints[i]), RestoreGap: i > 0));
+            }
+            else
+                anchors.Add(new(Normalize(fragment), RestoreGap: false));
+        }
+        return new(number.ToString(CultureInfo.InvariantCulture), depth == 0 ? SyntaxNodeType.Sentence : type, label, anchors.ToArray());
+    }
+
+    private static void AddRow(List<Row> roots, List<Row> stack, int depth, Row row)
+    {
         if (stack.Count > depth)
             stack.RemoveRange(depth, stack.Count - depth);
         (depth == 0 ? roots : stack[^1].Children).Add(row);
@@ -170,7 +214,7 @@ internal sealed class SentenceOutlineReader
             if (latest is { } last)
                 cursor = last.Start;
             var fixedOpening = parentId is null && i == 0 && first.Start == start && rows[i].Pieces.Length == 1;
-            if (!fixedOpening && (latest?.Start != first.Start || latest?.End != first.End))
+            if (!fixedOpening && !first.AgreesWith(latest))
                 earliest[i] = null;
         }
 
@@ -188,7 +232,7 @@ internal sealed class SentenceOutlineReader
                 match = FindWithContext(row, previousEnd, limit);
             if (match is null)
             {
-                issues.Add("outline:unresolved-head");
+                issues.Add(row.Pieces.Any(piece => piece.RestoreGap) ? "outline:unresolved-range" : "outline:unresolved-head");
                 // The only root is the complete input, so its children can still be located safely.
                 if (parentId is not null || rows.Count != 1 || rows[i].Children.Count == 0)
                 {
@@ -224,9 +268,10 @@ internal sealed class SentenceOutlineReader
         return lastOriginalEnd;
     }
 
-    private Match? FindWithContext(Row row, int start, int end)
+    private Match? FindWithContext(Row row, int start, int end, bool verifyInterior = false)
     {
-        var first = Find(row.Pieces, start, end, reverse: false);
+        // A preview can contain more than two quoted fragments. Verify the interior occurrences as well.
+        var first = Find(row.Pieces, start, end, reverse: false, verifyInterior: verifyInterior);
         if (first is null) return null;
         // An interrupted relative can contain another occurrence of "qui" before its own verb.
         // An unambiguous child (e.g. the opening of the aside) must fall after the parent's start.
@@ -239,20 +284,21 @@ internal sealed class SentenceOutlineReader
             if (early.Value.Start == late?.Start)
                 latestStart = Math.Min(latestStart, early.Value.Start);
         }
-        var last = Find(row.Pieces, start, end, reverse: true, latestStart);
-        return first.Value.Start == last?.Start && first.Value.End == last?.End ? first : null;
+        var last = Find(row.Pieces, start, end, reverse: true, latestStart, verifyInterior);
+        return first.Value.AgreesWith(last) ? first : null;
     }
 
-    private Match? Find(string[] pieces, int start, int end, bool reverse, int latestStart = int.MaxValue)
+    private Match? Find(Anchor[] pieces, int start, int end, bool reverse, int latestStart = int.MaxValue, bool verifyInterior = false)
     {
         if (pieces.Length == 0) return null;
-        var exactPieces = reverse ? null : new string[pieces.Length];
+        var positions = pieces.Length > 2 && (verifyInterior || pieces.Any(piece => piece.RestoreGap)) ? new int[pieces.Length] : null;
+        var head = !reverse && pieces.Length > 1 ? new StringBuilder() : null;
         var first = -1;
         var last = -1;
         for (var step = 0; step < pieces.Length; step++)
         {
             var index = reverse ? pieces.Length - step - 1 : step;
-            var piece = pieces[index];
+            var piece = pieces[index].Text;
             if (reverse && index == 0 && latestStart < end)
                 end = Math.Min(end, latestStart + piece.Length);
             int at;
@@ -262,19 +308,26 @@ internal sealed class SentenceOutlineReader
                 var relative = reverse ? window.LastIndexOf(piece, StringComparison.Ordinal) : window.IndexOf(piece, StringComparison.Ordinal);
                 if (relative < 0) return null;
                 at = start + relative;
-                if (!SentenceAnalysisValidator.InsideAlphabeticWord(searchable, at) &&
+                if (boundaries[originalOffsets[at]] && boundaries[originalOffsets[at + piece.Length]] &&
+                    !SentenceAnalysisValidator.InsideAlphabeticWord(searchable, at) &&
                     !SentenceAnalysisValidator.InsideAlphabeticWord(searchable, at + piece.Length)) break;
                 if (reverse) end = at + piece.Length - 1;
                 else start = at + 1;
             }
             if (index == 0) first = at;
             if (index == pieces.Length - 1) last = at + piece.Length;
-            if (exactPieces is not null)
-                exactPieces[index] = original[originalOffsets[at]..originalOffsets[at + piece.Length]];
+            if (positions is not null) positions[index] = at;
+            if (head is not null)
+            {
+                // A tilde saves output tokens for continuous text. An ellipsis is a real break in the spine.
+                var quoteStart = originalOffsets[pieces[index].RestoreGap ? start : at];
+                if (index > 0 && !pieces[index].RestoreGap) head.Append(" … ");
+                head.Append(original.AsSpan(quoteStart, originalOffsets[at + piece.Length] - quoteStart));
+            }
             if (reverse) end = at;
             else start = at + piece.Length;
         }
-        return new Match(first, last, exactPieces is null ? null : string.Join(" … ", exactPieces));
+        return new Match(first, last, reverse ? null : head?.ToString() ?? original[originalOffsets[first]..originalOffsets[last]], positions);
     }
 
     private static string Normalize(string value, List<int>? offsets = null)

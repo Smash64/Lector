@@ -309,8 +309,9 @@ internal static partial class Probe
             await VerifyOdoursOutline(studio, view, blocks, original, fake);
             await VerifyHtmlExport(view);
             await VerifyArchiveUi(studio, original);
+            await VerifyMultipleRoots(studio, view, blocks, shortSource, fake);
             await VerifyArchiveStorage();
-            VerifyModernMenus(window, theme);
+            await VerifyModernMenus(window, theme);
             Console.WriteLine("Runtime WPF: atomic completed analysis, interrupted retry preservation, balanced cards and exports, native monitor fullscreen and restoration, filled view icons, horizontal tree, visible vector and PNG exports, compact lazy history and single-row deletion, mixed-depth alignment and Ctrl+arrow shortcuts, footnotes and exact highlights passed.");
         }
         finally
@@ -1407,7 +1408,8 @@ internal static partial class Probe
             Require(request.Task == (response?.TaskName ?? SentenceAnalysisService.TaskName) && request.History.Count == 0,
                 "Incorrect Studio request.");
             using var payload = JsonDocument.Parse(request.Text);
-            Require(payload.RootElement.GetProperty("source").GetString() == (response?.Source ?? SourceOf(sample)),
+            var source = payload.RootElement.GetProperty("source").GetString()!;
+            Require(source == (response?.Source ?? SourceOf(sample)),
                 "The Studio sent offsets against a source that still contained copied line breaks.");
             Interlocked.Increment(ref Requests);
             await Task.Delay(30, ct);

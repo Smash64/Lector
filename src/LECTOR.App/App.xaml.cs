@@ -23,7 +23,6 @@ public partial class App : Application
     private MainWindow? workspace;
     private Forms.NotifyIcon? tray;
     private TrayContextMenu? trayMenu;
-    private readonly List<(Forms.ToolStripItem Item, string Key)> trayLabels = [];
     private Drawing.Icon? trayIcon;
     private IGlobalHotkeyService? hotkeys;
     private Mutex? instance;
@@ -78,7 +77,6 @@ public partial class App : Application
             ThemeManager.SetTheme(settings.Theme);
             Resources["ChatContentFontSize"] = (double)settings.ChatFontSize;
             Resources.MergedDictionaries.Add(Localizer.Load("ChatStyles"));
-            Localizer.Changed += UpdateTrayLabels;
             conversations = new ConversationManager(new SqliteConversationRepository(dataDirectory), chatGpt,
                 ReadSettings, error => Log(11, error));
             sentenceStudios = new SentenceStudioSessions(dataDirectory);
@@ -133,7 +131,6 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SetPinnedSelectionActive(false);
-        Localizer.Changed -= UpdateTrayLabels;
         sentenceStudios?.Dispose();
         conversations?.Dispose();
         hotkeys?.Dispose();
@@ -153,35 +150,43 @@ public partial class App : Application
         catch (Exception error) { Log(11, error); conversations!.SetStatus("Chat.LocalError"); }
     }
 
-    private void UpdateTrayLabels(object? sender, EventArgs args)
-    {
-        foreach (var (item, key) in trayLabels)
-            item.Text = Localizer.Text(key);
-    }
-
     private void InitializeTray()
     {
         using var resource = GetResourceStream(new Uri("pack://application:,,,/Assets/LECTOR.ico")).Stream;
         using var icon = new Drawing.Icon(resource);
         trayIcon = (Drawing.Icon)icon.Clone();
-        trayMenu = new TrayContextMenu(() => Dispatcher.InvokeAsync(() => ShowWorkspace()));
-        AddTrayItem("Main.OpenApp", (_, _) => Dispatcher.InvokeAsync(() => ShowWorkspace()));
-        AddTrayItem("Chat.Float", (_, _) => Dispatcher.InvokeAsync(ShowFloating));
-        AddTrayItem("Main.Region", (_, _) => Dispatcher.InvokeAsync(() => CaptureAsync(false)));
-        AddTrayItem("Main.Extract", (_, _) => Dispatcher.InvokeAsync(() => CaptureAsync(true)));
-        AddTrayItem("Main.Settings", (_, _) => Dispatcher.InvokeAsync(OpenSettingsAsync));
-        trayMenu.Items.Add(new Forms.ToolStripSeparator());
-        AddTrayItem("Main.Exit", (_, _) => Dispatcher.InvokeAsync(ExitApplication));
+        trayMenu = new TrayContextMenu(
+            () => Dispatcher.InvokeAsync(() =>
+            {
+                trayMenu!.Dismiss();
+                ShowWorkspace();
+            }, DispatcherPriority.Input),
+            () => conversations!.Recent.Select(row =>
+                (row.Title, (Action)(() => Dispatcher.InvokeAsync(() => OpenTrayChatAsync(row.Id))))),
+            ReadTraySyntaxAsync,
+            () => Dispatcher.InvokeAsync(() => CaptureAsync(false)),
+            () => Dispatcher.InvokeAsync(() => { if (ShowWorkspace() && initialized) workspace!.StartNewChat(); }),
+            () => Dispatcher.InvokeAsync(ExitApplication));
         var version = typeof(App).Assembly.GetName().Version!.ToString(3);
-        tray = new Forms.NotifyIcon { Icon = trayIcon, Text = $"LECTOR {version}", ContextMenuStrip = trayMenu, Visible = true };
-        tray.MouseClick += trayMenu.ActivateFromIcon;
+        tray = new Forms.NotifyIcon { Icon = trayIcon, Text = $"LECTOR {version}" };
+        trayMenu.AttachTo(tray);
+        tray.Visible = true;
     }
 
-    private void AddTrayItem(string key, EventHandler action)
+    private async Task OpenTrayChatAsync(Guid id)
     {
-        var item = trayMenu!.Items.Add(Localizer.Text(key), null, action);
-        item.Name = key;
-        trayLabels.Add((item, key));
+        if (ShowWorkspace())
+            await workspace!.OpenChatAsync(id);
+    }
+
+    private async Task<IReadOnlyList<(string Title, Action Open)>> ReadTraySyntaxAsync(CancellationToken ct)
+    {
+        var entries = await sentenceStudios!.ListRecentAsync(TrayContextMenu.RecentPerGroup + TrayContextMenu.PreviewPerGroup, ct);
+        return entries.Select(entry => (entry.Preview, (Action)(() => Dispatcher.InvokeAsync(async () =>
+        {
+            if (ShowWorkspace())
+                await workspace!.ShowSentenceStudio().OpenSavedAnalysisAsync(entry);
+        })))).ToArray();
     }
 
     private string? ShortcutWarning() => hotkeys?.UnavailableShortcuts.Count > 0
@@ -351,8 +356,6 @@ public partial class App : Application
         workspace.Activate();
         return true;
     }
-
-    private void ShowFloating() => OpenFloating(fromWorkspace: false);
 
     private void OpenFloating(bool fromWorkspace, bool activate = true)
     {

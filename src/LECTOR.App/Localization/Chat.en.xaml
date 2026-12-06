@@ -141,4 +141,7 @@
     <sys:String x:Key="Chat.ReadingActionRemove">Remove this shortcut</sys:String>
     <sys:String x:Key="Chat.PastedImage">Pasted image</sys:String>
     <sys:String x:Key="Chat.Home">Back to home</sys:String>
+    <sys:String x:Key="Tray.More">More</sys:String>
+    <sys:String x:Key="Tray.Capture">Screenshot</sys:String>
+    <sys:String x:Key="Tray.NoMore">No more records</sys:String>
 </ResourceDictionary>

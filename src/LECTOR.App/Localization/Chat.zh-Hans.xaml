@@ -141,4 +141,7 @@
     <sys:String x:Key="Chat.ReadingActionRemove">移除此快捷功能</sys:String>
     <sys:String x:Key="Chat.PastedImage">粘贴图片</sys:String>
     <sys:String x:Key="Chat.Home">返回主界面</sys:String>
+    <sys:String x:Key="Tray.More">更多</sys:String>
+    <sys:String x:Key="Tray.Capture">截图</sys:String>
+    <sys:String x:Key="Tray.NoMore">暂无更多记录</sys:String>
 </ResourceDictionary>

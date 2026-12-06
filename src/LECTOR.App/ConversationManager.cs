@@ -291,9 +291,10 @@ internal sealed class ConversationManager(IConversationRepository repository, IA
             settings.ModelId, settings.ReasoningEffort);
     }
 
-    internal Task<SentenceAnalysisResult?> AnalyzeSentenceAsync(string source, SentenceAnalysisOptions options, CancellationToken ct) =>
+    internal Task<SentenceAnalysisResult?> AnalyzeSentenceAsync(string source, SentenceAnalysisOptions options, CancellationToken ct,
+        IProgress<SentenceSpinePreview> preview) =>
         Task.Run(() => sentenceAnalysis.AnalyzeAsync(source, options.ResponseLanguage, options.TranslationLanguage,
-            options.ModelId, options.ReasoningEffort, ct), ct);
+            options.ModelId, options.ReasoningEffort, ct, preview), ct);
 
     public Task SubmitQuickActionAsync(ReadingAction action, string? selectedText = null)
     {

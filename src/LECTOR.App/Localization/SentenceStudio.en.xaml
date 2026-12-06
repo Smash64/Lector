@@ -25,6 +25,7 @@
     <sys:String x:Key="Studio.ExitFullStructure">Exit full screen</sys:String>
     <sys:String x:Key="Studio.ExitFullStructureHint">Show the source beside the structure again (F11 or Esc)</sys:String>
     <sys:String x:Key="Studio.Original">Original text</sys:String>
+    <sys:String x:Key="Studio.SpinePreview">Main clause preview</sys:String>
     <sys:String x:Key="Studio.Resize">Resize reading and analysis panes</sys:String>
     <sys:String x:Key="Studio.CopyOriginal">Copy original text</sys:String>
     <sys:String x:Key="Studio.CopySelection">Copy selection</sys:String>

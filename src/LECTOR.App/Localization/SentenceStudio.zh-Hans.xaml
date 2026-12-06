@@ -25,6 +25,7 @@
     <sys:String x:Key="Studio.ExitFullStructure">退出全屏</sys:String>
     <sys:String x:Key="Studio.ExitFullStructureHint">恢复原文和结构并排显示（F11 或 Esc）</sys:String>
     <sys:String x:Key="Studio.Original">原文</sys:String>
+    <sys:String x:Key="Studio.SpinePreview">主干预览</sys:String>
     <sys:String x:Key="Studio.Resize">调整阅读和分析区域</sys:String>
     <sys:String x:Key="Studio.CopyOriginal">复制原文</sys:String>
     <sys:String x:Key="Studio.CopySelection">复制选文</sys:String>

@@ -125,7 +125,19 @@ public partial class SentenceStudioWorkspace : UserControl
                 }
             }
 
-            var result = await manager.AnalyzeSentenceAsync(source, options, request.Token);
+            var receiving = true;
+            var progress = new Progress<SentenceSpinePreview>(spine =>
+            {
+                if (receiving && OwnsView(revision) && !request.IsCancellationRequested)
+                    AnalysisView.ShowSpinePreview(spine);
+            });
+            SentenceAnalysisResult? result;
+            try { result = await manager.AnalyzeSentenceAsync(source, options, request.Token, progress); }
+            finally
+            {
+                receiving = false;
+                AnalysisView.ShowSpinePreview(null);
+            }
             request.Token.ThrowIfCancellationRequested();
             if (!OwnsView(revision))
                 return;
@@ -332,8 +344,18 @@ public partial class SentenceStudioWorkspace : UserControl
 
     private async Task OpenArchivedEntryAsync(SentenceStudioHistory.Entry entry)
     {
+        await OpenSavedAnalysisAsync(entry);
+    }
+
+    internal Task OpenSavedAnalysisAsync(SentenceStudioHistory.Entry entry)
+    {
+        if (currentRequest is not null || deletingHistory)
+            return Task.CompletedTask;
+
+        CloseHistoryPopup();
+        AnalysisView.ExitStructureFullScreen();
         CloseArchive(restoreSource: false);
-        await OpenHistoryAsync(entry);
+        return OpenHistoryAsync(entry);
     }
 
     private void History_Closed(object? sender, EventArgs args)
@@ -446,7 +468,8 @@ public partial class SentenceStudioWorkspace : UserControl
     }
 
     private static bool HasUsefulAnalysis(SentenceAnalysis? analysis) =>
-        analysis is not null && analysis.Nodes.Any(node => node.NodeType != SyntaxNodeType.Sentence);
+        analysis is not null && (analysis.Nodes.Any(node => node.NodeType != SyntaxNodeType.Sentence) ||
+            analysis.Nodes.Count(node => node.ParentId is null) > 1);
 
     private bool OwnsView(long revision) => !closed && viewRevision == revision;
 

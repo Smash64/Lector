@@ -55,7 +55,11 @@ public static partial class LegacyAnalysisAdapter
     private static partial Regex WordPattern();
 
     public static SentenceAnalysisValidation Convert(string originalText, string analysisText,
-        string? language = null, string? provider = null, string? model = null)
+        string? language = null, string? provider = null, string? model = null) =>
+        Convert(originalText, analysisText, language, provider, model, compactQuotes: true);
+
+    internal static SentenceAnalysisValidation Convert(string originalText, string analysisText,
+        string? language, string? provider, string? model, bool compactQuotes)
     {
         ArgumentNullException.ThrowIfNull(originalText);
         ArgumentNullException.ThrowIfNull(analysisText);
@@ -77,7 +81,7 @@ public static partial class LegacyAnalysisAdapter
         if (originalText.Length > SentenceAnalysisValidator.MaximumSourceLength)
             return JoinIssues(SentenceAnalysisValidator.Validate(analysis), issues);
 
-        if (!SentenceOutlineReader.TryReadLines(analysis, legacyText, issues, out var structured) &&
+        if (!SentenceOutlineReader.TryReadLines(analysis, legacyText, issues, compactQuotes, out var structured) &&
             !TryReadJson(analysis, legacyText, issues, out structured))
         {
             issues.Add("response:legacy");

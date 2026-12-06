@@ -1,6 +1,7 @@
 namespace Lector.Core;
 
 public enum AiConnectionStatus { Unavailable, SignedOut, Connected }
+public enum SentenceQuoteMode { Standard, Endpoints, Verbatim }
 public sealed record AiModelInfo(string Id, string Name)
 {
     public IReadOnlyList<string> ReasoningEfforts { get; init; } = [];
@@ -22,6 +23,7 @@ public sealed record AiRequest(string Task, string Text, byte[]? Image, bool Pre
     public string? TranslationLanguage { get; init; }
     public string? ModelId { get; init; }
     public string? ReasoningEffort { get; init; }
+    public SentenceQuoteMode SentenceQuotes { get; init; }
 }
 public sealed record AiStreamEvent(string Text, AiImage? Image = null)
 {

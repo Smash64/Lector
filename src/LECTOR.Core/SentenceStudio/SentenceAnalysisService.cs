@@ -51,29 +51,114 @@ public sealed class SentenceAnalysisService
         include the ending of a long leaf. Children supply their own detail. Do not count characters or produce IDs.
         """;
 
-    public const string LongInstructions = Instructions + "\n" + """
+    private const string LongRules = """
         For roughly 200 words, often 18–30 useful cards suffice; use the depth the syntax needs. Preserve nested
         relatives, comparisons, interrupted verbs and difficult final clauses. Keep simple lists together and give
         genuinely different attachments separate branches. A later apposition can resume an earlier noun across
         a semicolon. Trace that link. Skip generic summary cards. Each parent should show its own spine only.
         """;
+    public const string LongInstructions = Instructions + "\n" + LongRules;
+
+    public static string Prompt(bool longPassage, SentenceQuoteMode quotes)
+    {
+        var outline = longPassage ? LongInstructions : Instructions;
+        return quotes switch
+        {
+            SentenceQuoteMode.Endpoints => outline + "\nFor long continuous quotations, write just the distinctive opening ~ ending. The reader restores the exact words in between. Keep … for an interrupted spine.",
+            SentenceQuoteMode.Verbatim => outline + "\nCopy continuous quotations in full. Choose enough source words to locate each uniquely.",
+            _ => outline
+        };
+    }
+
+    internal static SentenceQuoteMode QuoteModeFor(string source)
+    {
+        if (source.Contains(" ~ ", StringComparison.Ordinal)) return SentenceQuoteMode.Verbatim;
+        // Whole-sentence trials favored endpoints on a medium-length passage. Longer, deeply nested
+        // passages took more planning time with that instruction. Keep the original prompt outside this band.
+        return source.Length is >= 800 and <= 1600 ? SentenceQuoteMode.Endpoints : SentenceQuoteMode.Standard;
+    }
 
     public async Task<string?> RequestAsync(string source, string? responseLanguage, string? translationLanguage,
         string? modelId, string? reasoningEffort, CancellationToken ct = default) =>
         (await AnalyzeAsync(source, responseLanguage, translationLanguage, modelId, reasoningEffort, ct)
             .ConfigureAwait(false))?.Raw;
 
+    public Task<SentenceAnalysisResult?> AnalyzeAsync(string source, string? responseLanguage,
+        string? translationLanguage, string? modelId, string? reasoningEffort, CancellationToken ct = default) =>
+        AnalyzeAsync(source, responseLanguage, translationLanguage, modelId, reasoningEffort, ct, null);
+
     public async Task<SentenceAnalysisResult?> AnalyzeAsync(string source, string? responseLanguage,
-        string? translationLanguage, string? modelId, string? reasoningEffort, CancellationToken ct = default)
+        string? translationLanguage, string? modelId, string? reasoningEffort, CancellationToken ct, IProgress<SentenceSpinePreview>? preview)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         if (source.Length > MaximumSourceLength)
             throw new ArgumentOutOfRangeException(nameof(source));
 
+        ct.ThrowIfCancellationRequested();
+        var sentences = SentenceBoundaries.Split(source);
+        if (sentences.Count <= 1)
+            return await AnalyzeOneAsync(source, responseLanguage, translationLanguage, modelId, reasoningEffort, ct, preview).ConfigureAwait(false);
+        if (sentences.Count > SentenceAnalysisValidator.MaximumItemsPerLayer)
+            throw new InvalidDataException("The passage exceeds the maximum number of syntax roots.");
+
+        var parts = new SentenceAnalysisResult[sentences.Count];
+        var options = new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = ct };
+        try
+        {
+            await Parallel.ForEachAsync(Enumerable.Range(0, sentences.Count), options, async (index, token) =>
+            {
+                var span = sentences[index];
+                parts[index] = await AnalyzeOneAsync(source.Substring(span.StartOffset, span.Length), responseLanguage,
+                    translationLanguage, modelId, reasoningEffort, token, index == 0 ? preview : null).ConfigureAwait(false)
+                    ?? throw new DisconnectedException();
+            }).ConfigureAwait(false);
+        }
+        catch (DisconnectedException) { return null; }
+        ct.ThrowIfCancellationRequested();
+        return SentenceForest.Combine(source, sentences, parts);
+    }
+
+    private sealed class DisconnectedException : Exception;
+
+    private async Task<SentenceAnalysisResult?> AnalyzeOneAsync(string source, string? responseLanguage,
+        string? translationLanguage, string? modelId, string? reasoningEffort, CancellationToken ct, IProgress<SentenceSpinePreview>? preview)
+    {
         var analyzeInDepth = source.Length >= 480 || (source.Length >= 240 &&
             source.Count(character => character is ',' or '，' or ';' or '；' or ':' or '：') >= 6);
         var extendedReasoning = reasoningEffort is "medium" or "high" or "xhigh" or "max";
         var deadlines = analyzeInDepth || extendedReasoning ? longDeadlines : shortDeadlines;
+        ct.ThrowIfCancellationRequested();
+        var started = Stopwatch.GetTimestamp();
+        var text = JsonSerializer.Serialize(new { source }, InputFormat);
+        var input = new AiRequest(analyzeInDepth ? LongTaskName : TaskName, text, Image: null, PreviewConfirmed: true)
+        {
+            ResponseLanguage = responseLanguage, TranslationLanguage = translationLanguage,
+            ModelId = modelId, ReasoningEffort = reasoningEffort,
+            SentenceQuotes = QuoteModeFor(source)
+        };
+        var result = await ReadOutlineAsync(source, input, deadlines, preview, ct).ConfigureAwait(false);
+        if (result is not null && (result.Result.Issues.Contains("outline:unresolved-range", StringComparer.Ordinal) ||
+            (input.SentenceQuotes == SentenceQuoteMode.Endpoints && result.Result.Issues.Count > 0)))
+        {
+            // Never commit a tree that lost a branch because an abbreviated quotation was ambiguous.
+            var remaining = deadlines.Total - Stopwatch.GetElapsedTime(started);
+            if (remaining <= TimeSpan.Zero) throw new TimeoutException();
+            result = await ReadOutlineAsync(source, input with
+                { SentenceQuotes = SentenceQuoteMode.Verbatim }, deadlines with { Total = remaining }, null, ct).ConfigureAwait(false);
+            if (result is not null && result.Result.Issues.Count > 0)
+                throw new InvalidDataException("The full quotations could not be verified.");
+        }
+        if (result is null) return null;
+        var validation = result.Result;
+        if (validation.Analysis.Nodes.Count == 0 || validation.Issues.Contains("response:legacy", StringComparer.Ordinal) ||
+            validation.Issues.Contains("outline:no-structure", StringComparer.Ordinal))
+            throw new InvalidDataException("The sentence analysis did not return a complete structured response.");
+        return result with { Result = validation with { Analysis = SentenceAnalysisBalance.Prepare(validation.Analysis) } };
+    }
+
+    private async Task<SentenceAnalysisResult?> ReadOutlineAsync(string source, AiRequest input, SentenceAnalysisDeadlines deadlines,
+        IProgress<SentenceSpinePreview>? preview, CancellationToken ct)
+    {
         ct.ThrowIfCancellationRequested();
         var started = Stopwatch.GetTimestamp();
         var lastOutput = started;
@@ -82,22 +167,15 @@ public sealed class SentenceAnalysisService
         IAsyncEnumerator<AiStreamEvent>? reader = null;
         Task? pending = null;
         var response = new StringBuilder();
-        var actualModel = modelId;
+        var actualModel = input.ModelId;
+        var previewReader = preview is null ? null : new SentenceOutlineReader.PreviewReader(source, preview);
         try
         {
             var status = provider.GetStatusAsync(request.Token);
             pending = status;
-            if (await status.WaitAsync(deadlines.FirstOutput, ct).ConfigureAwait(false) != AiConnectionStatus.Connected)
+            var statusDeadline = deadlines.FirstOutput < deadlines.Total ? deadlines.FirstOutput : deadlines.Total;
+            if (await status.WaitAsync(statusDeadline, ct).ConfigureAwait(false) != AiConnectionStatus.Connected)
                 return null;
-
-            var text = JsonSerializer.Serialize(new { source }, InputFormat);
-            var input = new AiRequest(analyzeInDepth ? LongTaskName : TaskName, text, Image: null, PreviewConfirmed: true)
-            {
-                ResponseLanguage = responseLanguage,
-                TranslationLanguage = translationLanguage,
-                ModelId = modelId,
-                ReasoningEffort = reasoningEffort
-            };
 
             reader = provider.StreamResponseAsync(input, request.Token).GetAsyncEnumerator(request.Token);
             while (true)
@@ -121,6 +199,7 @@ public sealed class SentenceAnalysisService
                 if (piece.Text.Length > MaximumResponseLength - response.Length)
                     throw new InvalidDataException("The sentence analysis output exceeded its limit.");
                 response.Append(piece.Text);
+                previewReader?.Append(piece.Text);
                 if (!string.IsNullOrWhiteSpace(piece.Text))
                 {
                     hasOutput = true;
@@ -133,11 +212,9 @@ public sealed class SentenceAnalysisService
             if (string.IsNullOrWhiteSpace(raw))
                 throw new InvalidDataException("The sentence analysis output was empty.");
 
-            var validation = LegacyAnalysisAdapter.Convert(source, raw, provider: "ChatGPT", model: actualModel);
-            if (validation.Analysis.Nodes.Count == 0 || validation.Issues.Contains("response:legacy", StringComparer.Ordinal) ||
-                validation.Issues.Contains("outline:no-structure", StringComparer.Ordinal))
-                throw new InvalidDataException("The sentence analysis did not return a complete structured response.");
-            return new(validation with { Analysis = SentenceAnalysisBalance.Prepare(validation.Analysis) }, raw);
+            var validation = LegacyAnalysisAdapter.Convert(source, raw, language: null, provider: "ChatGPT", model: actualModel,
+                compactQuotes: input.SentenceQuotes != SentenceQuoteMode.Verbatim);
+            return new(validation, raw);
         }
         finally
         {

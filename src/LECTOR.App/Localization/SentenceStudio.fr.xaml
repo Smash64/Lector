@@ -25,6 +25,7 @@
     <sys:String x:Key="Studio.ExitFullStructure">Quitter le plein écran</sys:String>
     <sys:String x:Key="Studio.ExitFullStructureHint">Réafficher le texte à côté de la structure (F11 ou Échap)</sys:String>
     <sys:String x:Key="Studio.Original">Texte original</sys:String>
+    <sys:String x:Key="Studio.SpinePreview">Aperçu de la structure principale</sys:String>
     <sys:String x:Key="Studio.Resize">Redimensionner les volets</sys:String>
     <sys:String x:Key="Studio.CopyOriginal">Copier le texte original</sys:String>
     <sys:String x:Key="Studio.CopySelection">Copier la sélection</sys:String>

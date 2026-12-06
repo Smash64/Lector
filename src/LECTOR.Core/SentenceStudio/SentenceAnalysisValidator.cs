@@ -22,10 +22,7 @@ public static class SentenceAnalysisValidator
             return Complete(source, issues);
         }
 
-        var boundaries = new bool[text.Length + 1];
-        foreach (var index in StringInfo.ParseCombiningCharacters(text))
-            boundaries[index] = true;
-        boundaries[text.Length] = true;
+        var boundaries = TextBoundaries(text);
 
         var segments = ReadSpans(source.Segments, "segments", value => Enum.IsDefined(value.SegmentType),
             (value, exactText) => value with { Text = exactText });
@@ -105,6 +102,15 @@ public static class SentenceAnalysisValidator
             }
             return result;
         }
+    }
+
+    internal static bool[] TextBoundaries(string text)
+    {
+        var boundaries = new bool[text.Length + 1];
+        foreach (var index in StringInfo.ParseCombiningCharacters(text))
+            boundaries[index] = true;
+        boundaries[text.Length] = true;
+        return boundaries;
     }
 
     private static string? VerifiedHead(SyntaxNode node, string text, bool[] boundaries, HashSet<string> issues)
