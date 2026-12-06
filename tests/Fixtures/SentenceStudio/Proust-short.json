@@ -1,0 +1,272 @@
+{
+  "originalText": "Toute la journée, je la passais dans ma chambre.",
+  "language": "fr",
+  "translation": "整整一天，我都在自己的房间里度过。",
+  "segments": [
+    {
+      "id": "s",
+      "text": "Toute la journée, je la passais dans ma chambre.",
+      "startOffset": 0,
+      "length": 48,
+      "segmentType": "Sentence"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "sentence",
+      "nodeType": "Sentence",
+      "parentId": null,
+      "label": "完整句子",
+      "text": "Toute la journée, je la passais dans ma chambre.",
+      "startOffset": 0,
+      "length": 48
+    },
+    {
+      "id": "time",
+      "nodeType": "Adverbial",
+      "parentId": "sentence",
+      "label": "时间主题",
+      "text": "Toute la journée",
+      "startOffset": 0,
+      "length": 16,
+      "explanation": "位于句首，说明整个句子所描述的时间范围。",
+      "translation": "整整一天"
+    },
+    {
+      "id": "main",
+      "nodeType": "MainClause",
+      "parentId": "sentence",
+      "label": "主句",
+      "text": "je la passais dans ma chambre",
+      "startOffset": 18,
+      "length": 29,
+      "translation": "我在自己的房间里度过这一天。"
+    },
+    {
+      "id": "subject",
+      "nodeType": "Subject",
+      "parentId": "main",
+      "label": "主语",
+      "text": "je",
+      "startOffset": 18,
+      "length": 2
+    },
+    {
+      "id": "object",
+      "nodeType": "DirectObject",
+      "parentId": "main",
+      "label": "直接宾语代词",
+      "text": "la",
+      "startOffset": 21,
+      "length": 2,
+      "explanation": "代词 la 在这里回指 la journée。",
+      "confidence": 0.96
+    },
+    {
+      "id": "verb",
+      "nodeType": "Predicate",
+      "parentId": "main",
+      "label": "谓语",
+      "text": "passais",
+      "startOffset": 24,
+      "length": 7,
+      "explanation": "passer 的直陈式未完成过去时。"
+    },
+    {
+      "id": "place",
+      "nodeType": "Adverbial",
+      "parentId": "main",
+      "label": "地点补语",
+      "text": "dans ma chambre",
+      "startOffset": 32,
+      "length": 15,
+      "translation": "在自己的房间里"
+    }
+  ],
+  "tokens": [
+    {
+      "id": "t-toute",
+      "text": "Toute",
+      "startOffset": 0,
+      "length": 5,
+      "lemma": "tout",
+      "partOfSpeech": "DET",
+      "syntaxNodeId": "time",
+      "sentenceId": "s",
+      "morphology": {
+        "Gender": "Fem",
+        "Number": "Sing"
+      }
+    },
+    {
+      "id": "t-article",
+      "text": "la",
+      "startOffset": 6,
+      "length": 2,
+      "lemma": "le",
+      "partOfSpeech": "DET",
+      "syntaxNodeId": "time",
+      "sentenceId": "s",
+      "morphology": {
+        "Gender": "Fem",
+        "Number": "Sing"
+      }
+    },
+    {
+      "id": "t-day",
+      "text": "journée",
+      "startOffset": 9,
+      "length": 7,
+      "lemma": "journée",
+      "partOfSpeech": "NOUN",
+      "syntaxNodeId": "time",
+      "sentenceId": "s",
+      "morphology": {
+        "Gender": "Fem",
+        "Number": "Sing"
+      }
+    },
+    {
+      "id": "t-je",
+      "text": "je",
+      "startOffset": 18,
+      "length": 2,
+      "lemma": "je",
+      "partOfSpeech": "PRON",
+      "syntaxNodeId": "subject",
+      "sentenceId": "s",
+      "morphology": {
+        "Person": "1",
+        "Number": "Sing"
+      }
+    },
+    {
+      "id": "t-la",
+      "text": "la",
+      "startOffset": 21,
+      "length": 2,
+      "lemma": "le",
+      "partOfSpeech": "PRON",
+      "syntaxNodeId": "object",
+      "sentenceId": "s",
+      "morphology": {
+        "Person": "3",
+        "Gender": "Fem",
+        "Number": "Sing"
+      }
+    },
+    {
+      "id": "t-verb",
+      "text": "passais",
+      "startOffset": 24,
+      "length": 7,
+      "lemma": "passer",
+      "partOfSpeech": "VERB",
+      "syntaxNodeId": "verb",
+      "sentenceId": "s",
+      "morphology": {
+        "Tense": "Imparfait",
+        "Mood": "Indicatif",
+        "Person": "1",
+        "Number": "Sing"
+      }
+    },
+    {
+      "id": "t-dans",
+      "text": "dans",
+      "startOffset": 32,
+      "length": 4,
+      "lemma": "dans",
+      "partOfSpeech": "ADP",
+      "syntaxNodeId": "place",
+      "sentenceId": "s",
+      "morphology": {}
+    },
+    {
+      "id": "t-ma",
+      "text": "ma",
+      "startOffset": 37,
+      "length": 2,
+      "lemma": "mon",
+      "partOfSpeech": "DET",
+      "syntaxNodeId": "place",
+      "sentenceId": "s",
+      "morphology": {
+        "Poss": "Yes",
+        "Person": "1",
+        "Gender": "Fem"
+      }
+    },
+    {
+      "id": "t-room",
+      "text": "chambre",
+      "startOffset": 40,
+      "length": 7,
+      "lemma": "chambre",
+      "partOfSpeech": "NOUN",
+      "syntaxNodeId": "place",
+      "sentenceId": "s",
+      "morphology": {}
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "subj",
+      "headTokenId": "t-verb",
+      "dependentTokenId": "t-je",
+      "relation": "nsubj",
+      "explanation": "je 是 passais 的主语。"
+    },
+    {
+      "id": "obj",
+      "headTokenId": "t-verb",
+      "dependentTokenId": "t-la",
+      "relation": "obj",
+      "explanation": "la 是 passais 的直接宾语。"
+    },
+    {
+      "id": "obl",
+      "headTokenId": "t-verb",
+      "dependentTokenId": "t-room",
+      "relation": "obl",
+      "explanation": "dans ma chambre 给出地点。"
+    },
+    {
+      "id": "case",
+      "headTokenId": "t-room",
+      "dependentTokenId": "t-dans",
+      "relation": "case",
+      "explanation": "介词 dans 标记地点短语。"
+    },
+    {
+      "id": "det",
+      "headTokenId": "t-room",
+      "dependentTokenId": "t-ma",
+      "relation": "det",
+      "explanation": "ma 修饰 chambre。"
+    },
+    {
+      "id": "day-determiner",
+      "headTokenId": "t-day",
+      "dependentTokenId": "t-article",
+      "relation": "det",
+      "explanation": "定冠词与 journée 搭配。"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "aspect",
+      "targetNodeId": "verb",
+      "type": "Semantic",
+      "title": "未完成过去时",
+      "content": "这里把过去的经历作为持续的背景来叙述。仅凭此句无法断定该活动是否反复发生。"
+    },
+    {
+      "id": "topic",
+      "targetNodeId": "time",
+      "type": "Discourse",
+      "title": "句首时间主题",
+      "content": "先确立时间范围，再进入第一人称叙述。句中的 la 回指 journée。"
+    }
+  ]
+}

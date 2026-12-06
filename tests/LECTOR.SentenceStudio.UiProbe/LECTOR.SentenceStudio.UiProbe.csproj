@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(StudioBuild)' == ''">
+    <ProjectReference Include="../../src/LECTOR.App/LECTOR.App.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(StudioBuild)' != ''">
+    <Reference Include="LECTOR" HintPath="$(StudioBuild)/LECTOR.dll" />
+    <Reference Include="LECTOR.Core" HintPath="$(StudioBuild)/LECTOR.Core.dll" />
+    <Reference Include="LECTOR.Infrastructure" HintPath="$(StudioBuild)/LECTOR.Infrastructure.dll" />
+  </ItemGroup>
+</Project>

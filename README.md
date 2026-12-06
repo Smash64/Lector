@@ -1,2 +1,63 @@
-# Lector
-Windows desktop reading assistant with ChatGPT and Sentence Studio.
+# LECTOR 0.2.0
+
+LECTOR 是 Windows 10/11 x64 的桌面阅读和会话工具。主工作区与悬浮会话共享本地消息、草稿和附件。屏幕捕获、OCR 和已保存的句法分析支持离线使用。
+
+## 运行发布版
+
+打开 `artifacts/publish/win-x64-chat-plus/LECTOR.exe`。发布版包含 .NET 10 Windows 桌面运行时，运行和分发时请保留同目录文件。
+
+后续更新沿用这个发布目录。变更记录见 [修改日志](CHANGELOG.md)。
+
+Windows OCR 使用系统已安装的语言组件。在 **Settings** 可以选择识别语言。系统 OCR 不可用时，**Review Capture** 仍可用于手工录入文字或将截图加入会话。
+
+Microsoft 支持在有应用包标识的桌面程序中使用 Windows OCR。可用已有签名证书生成完整 MSIX，见 [MSIX 打包](docs/MSIX.md)。
+
+| 操作 | 入口 |
+| --- | --- |
+| 浏览或批量删除会话 | 顶栏 **会话**显示会话预览卡片。点击卡片打开，点 **多选**后可勾选并删除。已归档的会话可在 **历史**搜索和重开 |
+| 在工作区和悬浮会话间切换 | 点击 **悬浮会话** 或 **打开工作区**，当前窗口隐藏。由工作区打开悬浮会话时默认置顶 |
+| 用键盘滚动对话 | 在浏览消息时按 **↑** 或 **↓**。在输入框里使用方向键移动光标 |
+| 打开悬浮窗并读取选区 | `Alt+Shift+Space`。浮窗可见并置顶时，外部应用公开的选中文字会追加到草稿，可在消息框内校对 |
+| 粘贴已复制的文字 | 手动复制目标应用的选区，再点击编写框的剪贴板图标 |
+| 保存或发送会话消息 | 点击圆形上箭头或按 `Ctrl+Enter`。连接 ChatGPT 后可发送文字和图片，也可在悬浮窗点 **解释** 或 **拓展** |
+| 自定义快捷功能 | 在悬浮窗点 **＋**，编辑现有快捷按钮的名称和提示词，或添加最多四个自定义按钮 |
+| 授权 ChatGPT | **设置 → 连接 ChatGPT → 使用 ChatGPT 继续**，并在系统浏览器完成授权 |
+| 截图加入会话 | `Alt+Shift+S`、托盘 **框选捕获** 或会话中的截图按钮。框选后，图片直接加入会话草稿 |
+| 提取文本 | `Alt+Shift+T` 或托盘 **提取文字**。校对面板可复制识别文字，或将校对文字和可选截图加入会话 |
+| 取消 | 框选时按 `Esc`，校对时点击 **取消** |
+| 退出 | 在托盘菜单选择 **Exit**。关闭主窗口会隐藏到托盘 |
+
+数据默认写入 `%LOCALAPPDATA%\LECTOR`。会话数据库名为 `conversations.db`。测试或演示可以通过 `--data-dir <绝对路径>` 选用独立目录。同一目录同一时间只允许一个 LECTOR 实例。
+
+在 **设置** 中可切换界面语言和主题，在 **外观和语言 → 对话字号** 调整消息和输入框的字号。也可设定默认 ChatGPT 模型和该模型支持的推理强度。关闭设置窗口后自动保存。
+
+ChatGPT 识图使用获授权账号的套餐额度，取决于模型的图片输入能力。发送前可在草稿中查看或移除图片。 [ChatGPT 授权与数据范围](docs/SIWC_INTEGRATION.md)
+
+## 从源码构建
+
+需要 Windows 10 2004 或更新版本、.NET 10 SDK 和可访问的 NuGet 源。SDK 可放到项目的 `.local/dotnet`，或用 `-DotnetPath` 指定可执行文件。依赖还原及 ChatGPT 连接需要网络，本地会话、捕获和 OCR 可离线使用。
+
+```powershell
+.\scripts\test.ps1
+.\scripts\run-dev.ps1
+.\scripts\publish-win-x64.ps1 -OutputDirectory .\artifacts\publish\win-x64-chat-plus
+```
+
+脚本适用于 PowerShell 7，也可直接运行 `dotnet restore LECTOR.sln`、`dotnet build LECTOR.sln -c Release` 和 `dotnet test LECTOR.sln -c Release`。
+
+`-Optimize` 精简调试符号、WinForms 设计器组件和 .NET 桌面运行时语言资源。默认保留英语回退、法语、简体中文和繁体中文。用 `-KeepAllResourceLanguages` 保留全部运行时语言资源，或用 `-ResourceLanguages` 指定文化名称。用 `-IncludeSymbols` 同时发布 LECTOR 的调试符号。Windows OCR 的语言清单仍由操作系统管理。`-Zip` 会逐文件验证归档内容并生成同名 `.sha256` 校验文件。
+
+```powershell
+$archive = '.\artifacts\publish\LECTOR-0.2.0-win-x64.zip'
+(Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+Get-Content -LiteralPath "$archive.sha256"
+```
+
+校验时比较两行开头的 SHA-256 值。
+
+## 项目文档
+
+- [架构与已知限制](docs/ARCHITECTURE.md)
+- [Windows 验收矩阵与测试记录](docs/TEST_PLAN.md)
+- [数据与隐私](docs/PRIVACY.md)
+- [ChatGPT 授权](docs/SIWC_INTEGRATION.md)

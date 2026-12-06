@@ -1,0 +1,477 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LECTOR Sentence Studio V2 analysis",
+  "description": "Ranges are zero-based UTF-16 offsets in the exact input text. End = startOffset + length; boundaries must not split a text element. Parent links are authoritative and must be acyclic. Do not generate layout coordinates or invent missing syntax.",
+  "type": "object",
+  "required": [],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "originalText": {
+      "type": "string",
+      "maxLength": 32768,
+      "description": "Optional echo of the exact original source. The caller supplies the authoritative string."
+    },
+    "language": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "translation": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "segments": {
+      "type": "array",
+      "maxItems": 600,
+      "items": {
+        "$ref": "#/$defs/segment"
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "maxItems": 600,
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    },
+    "tokens": {
+      "type": "array",
+      "maxItems": 600,
+      "items": {
+        "$ref": "#/$defs/token"
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "maxItems": 600,
+      "items": {
+        "$ref": "#/$defs/dependency"
+      }
+    },
+    "annotations": {
+      "type": "array",
+      "maxItems": 600,
+      "items": {
+        "$ref": "#/$defs/annotation"
+      }
+    },
+    "metadata": {
+      "$ref": "#/$defs/metadata"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "segment": {
+      "type": "object",
+      "required": [
+        "id",
+        "startOffset",
+        "length",
+        "segmentType"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "startOffset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "text": {
+          "type": "string",
+          "description": "If included, this must exactly match the original UTF-16 range."
+        },
+        "segmentType": {
+          "enum": [
+            "sentence",
+            "fragment",
+            "mainClause",
+            "subordinateClause",
+            "coordinateClause",
+            "other"
+          ]
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "childIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "uniqueItems": true,
+          "maxItems": 600
+        },
+        "translation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "node": {
+      "type": "object",
+      "required": [
+        "id",
+        "startOffset",
+        "length",
+        "nodeType"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "startOffset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "text": {
+          "type": "string",
+          "description": "If included, this must exactly match the original UTF-16 range."
+        },
+        "nodeType": {
+          "enum": [
+            "sentence",
+            "mainClause",
+            "subordinateClause",
+            "coordinateClause",
+            "nounPhrase",
+            "verbPhrase",
+            "adjectivePhrase",
+            "adverbPhrase",
+            "prepositionalPhrase",
+            "subject",
+            "predicate",
+            "directObject",
+            "indirectObject",
+            "complement",
+            "attribute",
+            "adverbial",
+            "apposition",
+            "modifier",
+            "parenthetical",
+            "other"
+          ]
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "childIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "uniqueItems": true,
+          "maxItems": 600
+        },
+        "grammaticalFunction": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "head": {
+          "type": ["string", "null"],
+          "description": "Source-aligned reading head shown when the node is expanded. An ellipsis may separate quoted fragments."
+        },
+        "explanation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "translation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "isOptional": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "token": {
+      "type": "object",
+      "required": [
+        "id",
+        "startOffset",
+        "length"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "startOffset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "text": {
+          "type": "string",
+          "description": "If included, this must exactly match the original UTF-16 range."
+        },
+        "lemma": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "partOfSpeech": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "morphology": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "sentenceId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "syntaxNodeId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "translation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "explanation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "dependency": {
+      "type": "object",
+      "required": [
+        "id",
+        "headTokenId",
+        "dependentTokenId",
+        "relation"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "headTokenId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "dependentTokenId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "relation": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Syntactic relation only, such as nsubj or obj. Put semantic and rhetorical links in annotations."
+        },
+        "explanation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotation": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "content"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "type": {
+          "enum": [
+            "semantic",
+            "discourse",
+            "rhetorical",
+            "contextual",
+            "literary",
+            "cultural",
+            "stylistic",
+            "translation",
+            "vocabulary"
+          ]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1
+        },
+        "targetNodeId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targetTokenId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "explanation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "metadata": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "analysisProvider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "completeness": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

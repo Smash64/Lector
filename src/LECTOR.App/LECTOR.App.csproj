@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/LECTOR.ico</ApplicationIcon>
+    <AssemblyName>LECTOR</AssemblyName>
+    <RootNamespace>Lector.App</RootNamespace>
+    <Version>0.2.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../LECTOR.Core/LECTOR.Core.csproj" />
+    <ProjectReference Include="../LECTOR.Infrastructure/LECTOR.Infrastructure.csproj" />
+    <PackageReference Include="WpfMath" Version="2.1.0" GeneratePathProperty="true" />
+    <Resource Include="Assets/LECTOR.ico" />
+    <EmbeddedResource Include="SentenceStudio/Web/*.css;SentenceStudio/Web/*.js"
+                      LogicalName="LECTOR.SentenceStudio.%(Filename)%(Extension)" />
+    <None Update="Licenses/XamlMath-MIT.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(PkgWpfMath)/FONT-LICENSES.md" Link="Licenses/WpfMath-Fonts.md"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+          Condition="'$(PkgWpfMath)' != ''" />
+  </ItemGroup>
+  <PropertyGroup>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- WPF owns process startup. Keep PerMonitorV2 in the executable manifest for every HWND. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+  <!-- The notification-area menu needs WinForms runtime controls, but none of its Visual Studio designers. -->
+  <Target Name="ExcludeDesktopDesignTools" AfterTargets="ResolveRuntimePackAssets"
+          Condition="'$(LectorOptimizePublish)' == 'true'">
+    <ItemGroup>
+      <_DesktopDesigner Include="@(RuntimePackAsset)"
+          Condition="'%(RuntimePackAsset.Filename)' == 'System.Windows.Forms.Design'
+                  Or '%(RuntimePackAsset.Filename)' == 'System.Windows.Forms.Design.resources'
+                  Or '%(RuntimePackAsset.Filename)' == 'System.Windows.Forms.Design.Editors'
+                  Or '%(RuntimePackAsset.Filename)' == 'System.Drawing.Design'
+                  Or '%(RuntimePackAsset.Filename)' == 'System.Design'" />
+      <RuntimePackAsset Remove="@(_DesktopDesigner)" />
+      <ReferenceCopyLocalPaths Remove="@(_DesktopDesigner)" />
+    </ItemGroup>
+  </Target>
+</Project>

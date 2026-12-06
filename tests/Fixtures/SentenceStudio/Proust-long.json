@@ -1,0 +1,378 @@
+{
+  "originalText": "Toute la journée… dans cette demeure un peu trop campagne qui n'avait l'air que d'un lieu de sieste entre deux promenades ou pendant l'averse ; une de ces demeures où chaque salon a l'air d'un cabinet de verdure et où, sur la tenture des chambres, les roses du jardin dans l'une, les oiseaux des arbres dans l'autre, vous ont rejoints et vous tiennent compagnie — isolés du moins — car c'étaient de vieilles tentures…",
+  "language": "fr",
+  "translation": "整整一天……在那座略带乡野气息的宅邸里，那里仿佛只适合在两次散步之间或阵雨时小憩；在那样一座宅邸里，每间客厅都像一处绿荫围成的书斋。卧室的挂毯上，一处的花园玫瑰，另一处树上的鸟儿，都来到你身边陪伴你——至少那些单独的花鸟如此——因为那是些旧挂毯……",
+  "segments": [
+    {
+      "id": "s",
+      "text": "Toute la journée… dans cette demeure un peu trop campagne qui n'avait l'air que d'un lieu de sieste entre deux promenades ou pendant l'averse ; une de ces demeures où chaque salon a l'air d'un cabinet de verdure et où, sur la tenture des chambres, les roses du jardin dans l'une, les oiseaux des arbres dans l'autre, vous ont rejoints et vous tiennent compagnie — isolés du moins — car c'étaient de vieilles tentures…",
+      "startOffset": 0,
+      "length": 417,
+      "segmentType": "Sentence"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "sentence",
+      "nodeType": "Sentence",
+      "parentId": null,
+      "label": "完整原文片段",
+      "text": "Toute la journée… dans cette demeure un peu trop campagne qui n'avait l'air que d'un lieu de sieste entre deux promenades ou pendant l'averse ; une de ces demeures où chaque salon a l'air d'un cabinet de verdure et où, sur la tenture des chambres, les roses du jardin dans l'une, les oiseaux des arbres dans l'autre, vous ont rejoints et vous tiennent compagnie — isolés du moins — car c'étaient de vieilles tentures…",
+      "startOffset": 0,
+      "length": 417,
+      "explanation": "保留省略号和悬置结构。本例只分析所给片段。"
+    },
+    {
+      "id": "time",
+      "nodeType": "Adverbial",
+      "parentId": "sentence",
+      "label": "时间短语",
+      "text": "Toute la journée",
+      "startOffset": 0,
+      "length": 16
+    },
+    {
+      "id": "where",
+      "nodeType": "PrepositionalPhrase",
+      "parentId": "sentence",
+      "label": "地点短语",
+      "text": "dans cette demeure un peu trop campagne qui n'avait l'air que d'un lieu de sieste entre deux promenades ou pendant l'averse",
+      "startOffset": 18,
+      "length": 123
+    },
+    {
+      "id": "relative",
+      "nodeType": "SubordinateClause",
+      "parentId": "where",
+      "label": "修饰 demeure 的关系从句",
+      "text": "qui n'avait l'air que d'un lieu de sieste entre deux promenades ou pendant l'averse",
+      "startOffset": 58,
+      "length": 83
+    },
+    {
+      "id": "opportunity",
+      "nodeType": "Adverbial",
+      "parentId": "relative",
+      "label": "并列时间成分",
+      "text": "entre deux promenades ou pendant l'averse",
+      "startOffset": 100,
+      "length": 41
+    },
+    {
+      "id": "walk",
+      "nodeType": "PrepositionalPhrase",
+      "parentId": "opportunity",
+      "label": "两次散步之间",
+      "text": "entre deux promenades",
+      "startOffset": 100,
+      "length": 21
+    },
+    {
+      "id": "rain",
+      "nodeType": "PrepositionalPhrase",
+      "parentId": "opportunity",
+      "label": "阵雨时",
+      "text": "pendant l'averse",
+      "startOffset": 125,
+      "length": 16
+    },
+    {
+      "id": "apposition",
+      "nodeType": "Apposition",
+      "parentId": "sentence",
+      "label": "补充描写",
+      "text": "une de ces demeures où chaque salon a l'air d'un cabinet de verdure et où, sur la tenture des chambres, les roses du jardin dans l'une, les oiseaux des arbres dans l'autre, vous ont rejoints et vous tiennent compagnie — isolés du moins —",
+      "startOffset": 144,
+      "length": 237,
+      "explanation": "该名词结构继续描写同类宅邸，未在片段内补造主句。"
+    },
+    {
+      "id": "parlour",
+      "nodeType": "SubordinateClause",
+      "parentId": "apposition",
+      "label": "第一个关系从句",
+      "text": "où chaque salon a l'air d'un cabinet de verdure",
+      "startOffset": 164,
+      "length": 47
+    },
+    {
+      "id": "tapestry",
+      "nodeType": "CoordinateClause",
+      "parentId": "apposition",
+      "label": "并列关系从句",
+      "text": "où, sur la tenture des chambres, les roses du jardin dans l'une, les oiseaux des arbres dans l'autre, vous ont rejoints et vous tiennent compagnie — isolés du moins —",
+      "startOffset": 215,
+      "length": 166
+    },
+    {
+      "id": "surface",
+      "nodeType": "Adverbial",
+      "parentId": "tapestry",
+      "label": "地点状语",
+      "text": "sur la tenture des chambres",
+      "startOffset": 219,
+      "length": 27
+    },
+    {
+      "id": "subjects",
+      "nodeType": "Subject",
+      "parentId": "tapestry",
+      "label": "并列主语",
+      "text": "les roses du jardin dans l'une, les oiseaux des arbres dans l'autre",
+      "startOffset": 248,
+      "length": 67
+    },
+    {
+      "id": "roses",
+      "nodeType": "NounPhrase",
+      "parentId": "subjects",
+      "label": "玫瑰",
+      "text": "les roses du jardin dans l'une",
+      "startOffset": 248,
+      "length": 30
+    },
+    {
+      "id": "birds",
+      "nodeType": "NounPhrase",
+      "parentId": "subjects",
+      "label": "鸟儿",
+      "text": "les oiseaux des arbres dans l'autre",
+      "startOffset": 280,
+      "length": 35
+    },
+    {
+      "id": "predicates",
+      "nodeType": "Predicate",
+      "parentId": "tapestry",
+      "label": "两个并列谓语",
+      "text": "vous ont rejoints et vous tiennent compagnie",
+      "startOffset": 317,
+      "length": 44
+    },
+    {
+      "id": "joined",
+      "nodeType": "VerbPhrase",
+      "parentId": "predicates",
+      "label": "来到身边",
+      "text": "vous ont rejoints",
+      "startOffset": 317,
+      "length": 17
+    },
+    {
+      "id": "company",
+      "nodeType": "VerbPhrase",
+      "parentId": "predicates",
+      "label": "陪伴",
+      "text": "vous tiennent compagnie",
+      "startOffset": 338,
+      "length": 23
+    },
+    {
+      "id": "aside",
+      "nodeType": "Modifier",
+      "parentId": "tapestry",
+      "label": "插入语",
+      "text": "isolés du moins",
+      "startOffset": 364,
+      "length": 15,
+      "confidence": 0.8,
+      "explanation": "对描写对象作限制。片段中的指称关系可随上下文而变化。"
+    },
+    {
+      "id": "reason",
+      "nodeType": "CoordinateClause",
+      "parentId": "sentence",
+      "label": "解释成分",
+      "text": "car c'étaient de vieilles tentures",
+      "startOffset": 382,
+      "length": 34
+    }
+  ],
+  "tokens": [
+    {
+      "id": "t-qui",
+      "text": "qui",
+      "startOffset": 58,
+      "length": 3,
+      "lemma": "qui",
+      "partOfSpeech": "PRON",
+      "syntaxNodeId": "relative",
+      "sentenceId": "s",
+      "morphology": {}
+    },
+    {
+      "id": "t-avait",
+      "text": "avait",
+      "startOffset": 64,
+      "length": 5,
+      "lemma": "avoir",
+      "partOfSpeech": "VERB",
+      "syntaxNodeId": "relative",
+      "sentenceId": "s",
+      "morphology": {
+        "Tense": "Imparfait",
+        "Mood": "Indicatif",
+        "Person": "3",
+        "Number": "Sing"
+      }
+    },
+    {
+      "id": "t-salon",
+      "text": "salon",
+      "startOffset": 174,
+      "length": 5,
+      "lemma": "salon",
+      "partOfSpeech": "NOUN",
+      "syntaxNodeId": "parlour",
+      "sentenceId": "s",
+      "morphology": {}
+    },
+    {
+      "id": "t-a",
+      "text": "a",
+      "startOffset": 180,
+      "length": 1,
+      "lemma": "avoir",
+      "partOfSpeech": "VERB",
+      "syntaxNodeId": "parlour",
+      "sentenceId": "s",
+      "morphology": {
+        "Tense": "Présent",
+        "Person": "3",
+        "Number": "Sing"
+      }
+    },
+    {
+      "id": "t-roses",
+      "text": "roses",
+      "startOffset": 252,
+      "length": 5,
+      "lemma": "rose",
+      "partOfSpeech": "NOUN",
+      "syntaxNodeId": "roses",
+      "sentenceId": "s",
+      "morphology": {}
+    },
+    {
+      "id": "t-birds",
+      "text": "oiseaux",
+      "startOffset": 284,
+      "length": 7,
+      "lemma": "oiseau",
+      "partOfSpeech": "NOUN",
+      "syntaxNodeId": "birds",
+      "sentenceId": "s",
+      "morphology": {}
+    },
+    {
+      "id": "t-rejoints",
+      "text": "rejoints",
+      "startOffset": 326,
+      "length": 8,
+      "lemma": "rejoindre",
+      "partOfSpeech": "VERB",
+      "syntaxNodeId": "joined",
+      "sentenceId": "s",
+      "morphology": {
+        "VerbForm": "Participe passé"
+      }
+    },
+    {
+      "id": "t-vous1",
+      "text": "vous",
+      "startOffset": 317,
+      "length": 4,
+      "lemma": "vous",
+      "partOfSpeech": "PRON",
+      "syntaxNodeId": "joined",
+      "sentenceId": "s",
+      "morphology": {}
+    },
+    {
+      "id": "t-vous2",
+      "text": "vous",
+      "startOffset": 338,
+      "length": 4,
+      "lemma": "vous",
+      "partOfSpeech": "PRON",
+      "syntaxNodeId": "company",
+      "sentenceId": "s",
+      "morphology": {}
+    },
+    {
+      "id": "t-tiennent",
+      "text": "tiennent",
+      "startOffset": 343,
+      "length": 8,
+      "lemma": "tenir",
+      "partOfSpeech": "VERB",
+      "syntaxNodeId": "company",
+      "sentenceId": "s",
+      "morphology": {
+        "Tense": "Présent",
+        "Person": "3",
+        "Number": "Plur"
+      }
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "r-subj",
+      "headTokenId": "t-avait",
+      "dependentTokenId": "t-qui",
+      "relation": "nsubj",
+      "explanation": "qui 在关系从句中作主语。"
+    },
+    {
+      "id": "s-subj",
+      "headTokenId": "t-a",
+      "dependentTokenId": "t-salon",
+      "relation": "nsubj",
+      "explanation": "chaque salon 是谓语 a 的主语。"
+    },
+    {
+      "id": "parallel",
+      "headTokenId": "t-roses",
+      "dependentTokenId": "t-birds",
+      "relation": "conj",
+      "explanation": "玫瑰和鸟儿在两个对应位置并列出现。"
+    },
+    {
+      "id": "first-object",
+      "headTokenId": "t-rejoints",
+      "dependentTokenId": "t-vous1",
+      "relation": "obj",
+      "explanation": "第一个 vous 是 rejoints 的直接宾语代词。"
+    },
+    {
+      "id": "second-object",
+      "headTokenId": "t-tiennent",
+      "dependentTokenId": "t-vous2",
+      "relation": "iobj",
+      "explanation": "第二个 vous 表示被陪伴的人。"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "suspended",
+      "targetNodeId": "time",
+      "type": "Rhetorical",
+      "title": "句首悬置",
+      "content": "“Toute la journée…”先给出时间范围，随后进入较长的地点描写。本片段没有补写省略后的内容。"
+    },
+    {
+      "id": "parallel-note",
+      "targetNodeId": "subjects",
+      "type": "Discourse",
+      "title": "并列意象",
+      "content": "玫瑰与鸟儿作为同层成分出现。“一处／另一处”的结构强化了两幅图景的平行关系。"
+    },
+    {
+      "id": "aside-note",
+      "targetNodeId": "aside",
+      "type": "Semantic",
+      "title": "插入限定",
+      "content": "“至少是分隔开的那些”限定前面的描写。具体指称需要更完整的上下文。"
+    }
+  ]
+}

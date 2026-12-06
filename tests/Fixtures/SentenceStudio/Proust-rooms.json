@@ -1,0 +1,838 @@
+{
+  "originalText": "Mais j’avais revu tantôt l’une, tantôt l’autre, des chambres que j’avais habitées dans ma vie, et je finissais par me les rappeler toutes dans les longues rêveries qui suivaient mon réveil ; chambres d’hiver où quand on est couché, on se blottit la tête dans un nid qu’on se tresse avec les choses les plus disparates : un coin de l’oreiller, le haut des couvertures, un bout de châle, le bord du lit, et un numéro des Débats roses, qu’on finit par cimenter ensemble selon la technique des oiseaux en s’y appuyant indéfiniment ; où, par un temps glacial le plaisir qu’on goûte est de se sentir séparé du dehors (comme l’hirondelle de mer qui a son nid au fond d’un souterrain dans la chaleur de la terre), et où, le feu étant entretenu toute la nuit dans la cheminée, on dort dans un grand manteau d’air chaud et fumeux, traversé des lueurs des tisons qui se rallument, sorte d’impalpable alcôve, de chaude caverne creusée au sein de la chambre même, zone ardente et mobile en ses contours thermiques, aérée de souffles qui nous rafraîchissent la figure et viennent des angles, des parties voisines de la fenêtre ou éloignées du foyer et qui se sont refroidies ; – chambres d’été où l’on aime être uni à la nuit tiède, où le clair de lune appuyé aux volets entrouverts, jette jusqu’au pied du lit son échelle enchantée, où on dort presque en plein air, comme la mésange balancée par la brise à la pointe d’un rayon ; – parfois la chambre Louis XVI, si gaie que même le premier soir je n’y avais pas été trop malheureux et où les colonnettes qui soutenaient légèrement le plafond s’écartaient avec tant de grâce pour montrer et réserver la place du lit ; – parfois au contraire celle, petite et si élevée de plafond, creusée en forme de pyramide dans la hauteur de deux étages et partiellement revêtue d’acajou, où dès la première seconde j’avais été intoxiqué moralement par l’odeur inconnue du vétiver, convaincu de l’hostilité des rideaux violets et de l’insolente indifférence de la pendule qui jacassait tout haut comme si je n’eusse pas été là ; où une étrange et impitoyable glace à pieds quadrangulaire, barrant obliquement un des angles de la pièce, se creusait à vif dans la douce plénitude de mon champ visuel accoutumé un emplacement qui n’y était pas prévu ; où ma pensée, s’efforçant pendant des heures de se disloquer, de s’étirer en hauteur pour prendre exactement la forme de la chambre et arriver à remplir jusqu’en haut son gigantesque entonnoir, avait souffert bien de dures nuits, tandis que j’étais étendu dans mon lit, les yeux levés, l’oreille anxieuse, la narine rétive, le cœur battant : jusqu’à ce que l’habitude eût changé la couleur des rideaux, fait taire la pendule, enseigné la pitié à la glace oblique et cruelle, dissimulé, sinon chassé complètement, l’odeur du vétiver et notablement diminué la hauteur apparente du plafond.",
+  "language": "fr",
+  "segments": [
+    {
+      "id": "s",
+      "startOffset": 0,
+      "length": 2858,
+      "segmentType": "Sentence"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "sentence",
+      "nodeType": "Sentence",
+      "parentId": null,
+      "startOffset": 0,
+      "length": 2858,
+      "label": "重见与回想旧日的房间"
+    },
+    {
+      "id": "revisit",
+      "nodeType": "MainClause",
+      "parentId": "sentence",
+      "startOffset": 0,
+      "length": 93,
+      "label": "第一主句 · 重见旧房间"
+    },
+    {
+      "id": "revisit-object",
+      "nodeType": "DirectObject",
+      "parentId": "revisit",
+      "startOffset": 18,
+      "length": 75,
+      "label": "重见的对象 · 一间又一间旧房间"
+    },
+    {
+      "id": "revisit-relative",
+      "nodeType": "SubordinateClause",
+      "parentId": "revisit-object",
+      "startOffset": 61,
+      "length": 32,
+      "label": "关系从句 · 曾住过的房间"
+    },
+    {
+      "id": "recall",
+      "nodeType": "CoordinateClause",
+      "parentId": "sentence",
+      "startOffset": 95,
+      "length": 93,
+      "label": "并列主句 · 最终全都想起"
+    },
+    {
+      "id": "recall-reveries",
+      "nodeType": "Adverbial",
+      "parentId": "recall",
+      "startOffset": 138,
+      "length": 50,
+      "label": "回想发生在长久的遐想中"
+    },
+    {
+      "id": "recall-relative",
+      "nodeType": "SubordinateClause",
+      "parentId": "recall-reveries",
+      "startOffset": 164,
+      "length": 24,
+      "label": "关系从句 · 遐想紧随醒来"
+    },
+    {
+      "id": "room-series",
+      "nodeType": "Apposition",
+      "parentId": "sentence",
+      "startOffset": 191,
+      "length": 2666,
+      "label": "对旧房间的四组补述"
+    },
+    {
+      "id": "winter",
+      "nodeType": "Apposition",
+      "parentId": "room-series",
+      "startOffset": 191,
+      "length": 969,
+      "label": "冬日的房间"
+    },
+    {
+      "id": "winter-nest",
+      "nodeType": "SubordinateClause",
+      "parentId": "winter",
+      "startOffset": 208,
+      "length": 318,
+      "label": "第一处关系从句 · 把头埋入窝里"
+    },
+    {
+      "id": "winter-bed-time",
+      "nodeType": "SubordinateClause",
+      "parentId": "winter-nest",
+      "startOffset": 211,
+      "length": 19,
+      "label": "时间从句 · 躺下时"
+    },
+    {
+      "id": "winter-nest-noun",
+      "nodeType": "Complement",
+      "parentId": "winter-nest",
+      "startOffset": 254,
+      "length": 272,
+      "label": "人蜷在自己编成的窝里"
+    },
+    {
+      "id": "winter-nest-relative",
+      "nodeType": "SubordinateClause",
+      "parentId": "winter-nest-noun",
+      "startOffset": 266,
+      "length": 260,
+      "label": "关系从句 · 自己编窝"
+    },
+    {
+      "id": "winter-nest-materials",
+      "nodeType": "Complement",
+      "parentId": "winter-nest-relative",
+      "startOffset": 282,
+      "length": 244,
+      "label": "编窝的各种材料"
+    },
+    {
+      "id": "winter-nest-inventory",
+      "nodeType": "Apposition",
+      "parentId": "winter-nest-materials",
+      "startOffset": 320,
+      "length": 111,
+      "label": "列举枕角、被子、披巾、床沿与报纸"
+    },
+    {
+      "id": "winter-cement",
+      "nodeType": "SubordinateClause",
+      "parentId": "winter-nest-materials",
+      "startOffset": 433,
+      "length": 93,
+      "label": "关系从句 · 把材料黏合在一起"
+    },
+    {
+      "id": "winter-bird-technique",
+      "nodeType": "Adverbial",
+      "parentId": "winter-cement",
+      "startOffset": 467,
+      "length": 30,
+      "label": "方式 · 模仿鸟类筑巢"
+    },
+    {
+      "id": "winter-leaning",
+      "nodeType": "Adverbial",
+      "parentId": "winter-cement",
+      "startOffset": 498,
+      "length": 28,
+      "label": "副动词 · 不断将身体靠在上面"
+    },
+    {
+      "id": "winter-pleasure",
+      "nodeType": "SubordinateClause",
+      "parentId": "winter",
+      "startOffset": 529,
+      "length": 175,
+      "label": "第二处关系从句 · 与外界隔绝的快乐"
+    },
+    {
+      "id": "winter-freezing",
+      "nodeType": "Adverbial",
+      "parentId": "winter-pleasure",
+      "startOffset": 533,
+      "length": 20,
+      "label": "时间条件 · 严寒之时"
+    },
+    {
+      "id": "winter-pleasure-subject",
+      "nodeType": "Subject",
+      "parentId": "winter-pleasure",
+      "startOffset": 554,
+      "length": 22,
+      "label": "主语 · 所感到的愉悦"
+    },
+    {
+      "id": "winter-enjoy-relative",
+      "nodeType": "SubordinateClause",
+      "parentId": "winter-pleasure-subject",
+      "startOffset": 565,
+      "length": 11,
+      "label": "关系从句 · 人所体会到的"
+    },
+    {
+      "id": "winter-separated",
+      "nodeType": "Attribute",
+      "parentId": "winter-pleasure",
+      "startOffset": 581,
+      "length": 29,
+      "label": "主语表语 · 感到与外界隔绝"
+    },
+    {
+      "id": "winter-seabird",
+      "nodeType": "Parenthetical",
+      "parentId": "winter-pleasure",
+      "startOffset": 612,
+      "length": 91,
+      "label": "插入比较 · 像穴中的海燕"
+    },
+    {
+      "id": "winter-seabird-relative",
+      "nodeType": "SubordinateClause",
+      "parentId": "winter-seabird",
+      "startOffset": 638,
+      "length": 65,
+      "label": "关系从句 · 海燕在地下筑巢"
+    },
+    {
+      "id": "winter-shelter",
+      "nodeType": "Adverbial",
+      "parentId": "winter-seabird-relative",
+      "startOffset": 652,
+      "length": 51,
+      "label": "巢的位置 · 温暖的地下深处"
+    },
+    {
+      "id": "winter-warmth",
+      "nodeType": "SubordinateClause",
+      "parentId": "winter",
+      "startOffset": 706,
+      "length": 454,
+      "label": "第三处关系从句 · 睡在暖烟中"
+    },
+    {
+      "id": "winter-fire",
+      "nodeType": "SubordinateClause",
+      "parentId": "winter-warmth",
+      "startOffset": 713,
+      "length": 53,
+      "label": "独立分词结构 · 炉火通宵燃着"
+    },
+    {
+      "id": "winter-mantle",
+      "nodeType": "Complement",
+      "parentId": "winter-warmth",
+      "startOffset": 776,
+      "length": 384,
+      "label": "处所 · 大片温暖带烟的空气"
+    },
+    {
+      "id": "winter-firelight",
+      "nodeType": "Modifier",
+      "parentId": "winter-mantle",
+      "startOffset": 821,
+      "length": 47,
+      "label": "过去分词 · 透过重新亮起的火光"
+    },
+    {
+      "id": "winter-embers",
+      "nodeType": "SubordinateClause",
+      "parentId": "winter-firelight",
+      "startOffset": 852,
+      "length": 16,
+      "label": "关系从句 · 炉火余烬重新燃起"
+    },
+    {
+      "id": "winter-alcove",
+      "nodeType": "Apposition",
+      "parentId": "winter-mantle",
+      "startOffset": 870,
+      "length": 25,
+      "label": "同位补述 · 无形的壁龛"
+    },
+    {
+      "id": "winter-cave",
+      "nodeType": "Apposition",
+      "parentId": "winter-mantle",
+      "startOffset": 897,
+      "length": 52,
+      "label": "同位补述 · 温暖的洞穴"
+    },
+    {
+      "id": "winter-cave-modifier",
+      "nodeType": "Modifier",
+      "parentId": "winter-cave",
+      "startOffset": 915,
+      "length": 34,
+      "label": "分词修饰 · 深入房间的内部"
+    },
+    {
+      "id": "winter-zone",
+      "nodeType": "Apposition",
+      "parentId": "winter-mantle",
+      "startOffset": 951,
+      "length": 209,
+      "label": "同位补述 · 热气流动的区域"
+    },
+    {
+      "id": "winter-zone-drafts",
+      "nodeType": "Modifier",
+      "parentId": "winter-zone",
+      "startOffset": 1002,
+      "length": 158,
+      "label": "过去分词 · 有气流透入"
+    },
+    {
+      "id": "winter-drafts-relative",
+      "nodeType": "SubordinateClause",
+      "parentId": "winter-zone-drafts",
+      "startOffset": 1020,
+      "length": 140,
+      "label": "关系从句 · 吹到脸上的气流"
+    },
+    {
+      "id": "winter-drafts-cool",
+      "nodeType": "Predicate",
+      "parentId": "winter-drafts-relative",
+      "startOffset": 1024,
+      "length": 29,
+      "label": "第一谓语 · 为脸颊带来凉意"
+    },
+    {
+      "id": "winter-drafts-originate",
+      "nodeType": "CoordinateClause",
+      "parentId": "winter-drafts-relative",
+      "startOffset": 1054,
+      "length": 106,
+      "label": "并列谓语 · 从房间的冷处吹来"
+    },
+    {
+      "id": "winter-cool-areas",
+      "nodeType": "PrepositionalPhrase",
+      "parentId": "winter-drafts-originate",
+      "startOffset": 1078,
+      "length": 82,
+      "label": "气流的来源 · 靠窗或离炉较远的地方"
+    },
+    {
+      "id": "winter-near-or-far",
+      "nodeType": "AdjectivePhrase",
+      "parentId": "winter-cool-areas",
+      "startOffset": 1090,
+      "length": 44,
+      "label": "并列修饰 · 靠窗或远离炉火"
+    },
+    {
+      "id": "winter-chilled-relative",
+      "nodeType": "SubordinateClause",
+      "parentId": "winter-cool-areas",
+      "startOffset": 1138,
+      "length": 22,
+      "label": "关系从句 · 这些地方已经冷下来"
+    },
+    {
+      "id": "summer",
+      "nodeType": "Apposition",
+      "parentId": "room-series",
+      "startOffset": 1165,
+      "length": 249,
+      "label": "夏日的房间"
+    },
+    {
+      "id": "summer-unity",
+      "nodeType": "SubordinateClause",
+      "parentId": "summer",
+      "startOffset": 1180,
+      "length": 37,
+      "label": "第一处关系从句 · 与温暖的夜相融"
+    },
+    {
+      "id": "summer-unite-infinitive",
+      "nodeType": "Complement",
+      "parentId": "summer-unity",
+      "startOffset": 1193,
+      "length": 24,
+      "label": "不定式 · 与夜色融为一体"
+    },
+    {
+      "id": "summer-moonlight",
+      "nodeType": "SubordinateClause",
+      "parentId": "summer",
+      "startOffset": 1219,
+      "length": 99,
+      "label": "第二处关系从句 · 月光投下云梯"
+    },
+    {
+      "id": "summer-moon-subject",
+      "nodeType": "Subject",
+      "parentId": "summer-moonlight",
+      "startOffset": 1222,
+      "length": 46,
+      "label": "主语 · 倚着百叶窗的月光"
+    },
+    {
+      "id": "summer-moon-resting",
+      "nodeType": "Modifier",
+      "parentId": "summer-moon-subject",
+      "startOffset": 1239,
+      "length": 29,
+      "label": "过去分词 · 靠着半开的百叶窗"
+    },
+    {
+      "id": "summer-moon-bed",
+      "nodeType": "Adverbial",
+      "parentId": "summer-moonlight",
+      "startOffset": 1276,
+      "length": 20,
+      "label": "投射的尽头 · 直到床脚"
+    },
+    {
+      "id": "summer-air",
+      "nodeType": "SubordinateClause",
+      "parentId": "summer",
+      "startOffset": 1320,
+      "length": 94,
+      "label": "第三处关系从句 · 仿佛露天入睡"
+    },
+    {
+      "id": "summer-bird",
+      "nodeType": "Adverbial",
+      "parentId": "summer-air",
+      "startOffset": 1353,
+      "length": 61,
+      "label": "比较 · 像被微风摇晃的山雀"
+    },
+    {
+      "id": "summer-bird-rocking",
+      "nodeType": "Modifier",
+      "parentId": "summer-bird",
+      "startOffset": 1370,
+      "length": 21,
+      "label": "过去分词 · 被微风摇晃"
+    },
+    {
+      "id": "summer-bird-light",
+      "nodeType": "Adverbial",
+      "parentId": "summer-bird",
+      "startOffset": 1392,
+      "length": 22,
+      "label": "处所 · 一缕光线的尖端"
+    },
+    {
+      "id": "louis-xvi",
+      "nodeType": "Apposition",
+      "parentId": "room-series",
+      "startOffset": 1419,
+      "length": 232,
+      "label": "有时是路易十六式的房间"
+    },
+    {
+      "id": "louis-result",
+      "nodeType": "AdjectivePhrase",
+      "parentId": "louis-xvi",
+      "startOffset": 1449,
+      "length": 69,
+      "label": "程度与结果 · 房间如此明快"
+    },
+    {
+      "id": "louis-that",
+      "nodeType": "SubordinateClause",
+      "parentId": "louis-result",
+      "startOffset": 1457,
+      "length": 61,
+      "label": "结果从句 · 并未过于难受"
+    },
+    {
+      "id": "louis-first-night",
+      "nodeType": "Adverbial",
+      "parentId": "louis-that",
+      "startOffset": 1461,
+      "length": 20,
+      "label": "时间 · 即使在第一夜"
+    },
+    {
+      "id": "louis-pillars",
+      "nodeType": "SubordinateClause",
+      "parentId": "louis-xvi",
+      "startOffset": 1519,
+      "length": 132,
+      "label": "关系从句 · 小柱优雅地分开"
+    },
+    {
+      "id": "louis-pillars-subject",
+      "nodeType": "Subject",
+      "parentId": "louis-pillars",
+      "startOffset": 1525,
+      "length": 53,
+      "label": "主语 · 承托天花板的小柱"
+    },
+    {
+      "id": "louis-supporting",
+      "nodeType": "SubordinateClause",
+      "parentId": "louis-pillars-subject",
+      "startOffset": 1541,
+      "length": 37,
+      "label": "修饰小柱的关系从句 · 轻托天花板"
+    },
+    {
+      "id": "louis-purpose",
+      "nodeType": "Adverbial",
+      "parentId": "louis-pillars",
+      "startOffset": 1611,
+      "length": 40,
+      "label": "目的 · 显露并留出床位"
+    },
+    {
+      "id": "louis-show",
+      "nodeType": "VerbPhrase",
+      "parentId": "louis-purpose",
+      "startOffset": 1616,
+      "length": 7,
+      "label": "第一不定式 · 显露床位"
+    },
+    {
+      "id": "louis-reserve",
+      "nodeType": "CoordinateClause",
+      "parentId": "louis-purpose",
+      "startOffset": 1624,
+      "length": 27,
+      "label": "并列不定式 · 留出床位"
+    },
+    {
+      "id": "other-room",
+      "nodeType": "Apposition",
+      "parentId": "room-series",
+      "startOffset": 1656,
+      "length": 1201,
+      "label": "有时则是另一间狭小高耸的房间"
+    },
+    {
+      "id": "other-shape",
+      "nodeType": "Apposition",
+      "parentId": "other-room",
+      "startOffset": 1684,
+      "length": 125,
+      "label": "对房间形制的连续补述"
+    },
+    {
+      "id": "other-small-tall",
+      "nodeType": "AdjectivePhrase",
+      "parentId": "other-shape",
+      "startOffset": 1684,
+      "length": 30,
+      "label": "并列形容词 · 狭小而天花板很高"
+    },
+    {
+      "id": "other-hollowed",
+      "nodeType": "Modifier",
+      "parentId": "other-shape",
+      "startOffset": 1716,
+      "length": 59,
+      "label": "过去分词 · 挖成两层高的锥体"
+    },
+    {
+      "id": "other-mahogany",
+      "nodeType": "Modifier",
+      "parentId": "other-shape",
+      "startOffset": 1779,
+      "length": 30,
+      "label": "过去分词 · 局部饰有桃花心木"
+    },
+    {
+      "id": "vetiver-clause",
+      "nodeType": "SubordinateClause",
+      "parentId": "other-room",
+      "startOffset": 1811,
+      "length": 237,
+      "label": "第一处关系从句 · 陌生气味令人失措"
+    },
+    {
+      "id": "vetiver-first-instant",
+      "nodeType": "Adverbial",
+      "parentId": "vetiver-clause",
+      "startOffset": 1814,
+      "length": 23,
+      "label": "时间 · 从第一秒起"
+    },
+    {
+      "id": "vetiver-intoxication",
+      "nodeType": "Predicate",
+      "parentId": "vetiver-clause",
+      "startOffset": 1840,
+      "length": 62,
+      "label": "谓语 · 在精神上被气味侵袭"
+    },
+    {
+      "id": "vetiver-smell",
+      "nodeType": "PrepositionalPhrase",
+      "parentId": "vetiver-intoxication",
+      "startOffset": 1871,
+      "length": 31,
+      "label": "起因 · 陌生的岩兰草气味"
+    },
+    {
+      "id": "vetiver-convinced",
+      "nodeType": "Modifier",
+      "parentId": "vetiver-clause",
+      "startOffset": 1904,
+      "length": 144,
+      "label": "分词补述 · 确信布置对自己充满敌意"
+    },
+    {
+      "id": "vetiver-curtains-attitude",
+      "nodeType": "PrepositionalPhrase",
+      "parentId": "vetiver-convinced",
+      "startOffset": 1914,
+      "length": 34,
+      "label": "第一项 · 紫色窗帘的敌意"
+    },
+    {
+      "id": "vetiver-clock-attitude",
+      "nodeType": "PrepositionalPhrase",
+      "parentId": "vetiver-convinced",
+      "startOffset": 1952,
+      "length": 96,
+      "label": "第二项 · 座钟冒犯般的冷漠"
+    },
+    {
+      "id": "pendule",
+      "nodeType": "NounPhrase",
+      "parentId": "vetiver-clock-attitude",
+      "startOffset": 1983,
+      "length": 65,
+      "label": "座钟及其修饰"
+    },
+    {
+      "id": "pendule-relative",
+      "nodeType": "SubordinateClause",
+      "parentId": "pendule",
+      "startOffset": 1994,
+      "length": 54,
+      "label": "关系从句 · 座钟喋喋不休"
+    },
+    {
+      "id": "comme-si",
+      "nodeType": "SubordinateClause",
+      "parentId": "pendule-relative",
+      "startOffset": 2018,
+      "length": 30,
+      "label": "嵌套比较从句 · 仿佛我不在那里"
+    },
+    {
+      "id": "mirror-clause",
+      "nodeType": "SubordinateClause",
+      "parentId": "other-room",
+      "startOffset": 2051,
+      "length": 217,
+      "label": "第二处关系从句 · 镜子闯入惯常视野"
+    },
+    {
+      "id": "mirror-subject",
+      "nodeType": "Subject",
+      "parentId": "mirror-clause",
+      "startOffset": 2054,
+      "length": 55,
+      "label": "主语 · 奇怪而无情的落地镜"
+    },
+    {
+      "id": "mirror-blocking",
+      "nodeType": "Modifier",
+      "parentId": "mirror-clause",
+      "startOffset": 2111,
+      "length": 45,
+      "label": "现在分词插入 · 斜挡住房间一角"
+    },
+    {
+      "id": "mirror-field",
+      "nodeType": "Adverbial",
+      "parentId": "mirror-clause",
+      "startOffset": 2176,
+      "length": 53,
+      "label": "进入的范围 · 已习惯的视野"
+    },
+    {
+      "id": "mirror-location",
+      "nodeType": "DirectObject",
+      "parentId": "mirror-clause",
+      "startOffset": 2230,
+      "length": 38,
+      "label": "宾语 · 强占了一个位置"
+    },
+    {
+      "id": "mirror-relative",
+      "nodeType": "SubordinateClause",
+      "parentId": "mirror-location",
+      "startOffset": 2245,
+      "length": 23,
+      "label": "关系从句 · 原本没有这个位置"
+    },
+    {
+      "id": "thought-clause",
+      "nodeType": "SubordinateClause",
+      "parentId": "other-room",
+      "startOffset": 2271,
+      "length": 586,
+      "label": "第三处关系从句 · 思绪经受漫长夜晚"
+    },
+    {
+      "id": "thought-striving",
+      "nodeType": "Modifier",
+      "parentId": "thought-clause",
+      "startOffset": 2285,
+      "length": 178,
+      "label": "现在分词插入 · 思绪费力地适应房间"
+    },
+    {
+      "id": "thought-dislocate",
+      "nodeType": "Complement",
+      "parentId": "thought-striving",
+      "startOffset": 2316,
+      "length": 15,
+      "label": "第一不定式 · 扭曲自身"
+    },
+    {
+      "id": "thought-stretch",
+      "nodeType": "CoordinateClause",
+      "parentId": "thought-striving",
+      "startOffset": 2333,
+      "length": 130,
+      "label": "并列不定式 · 向上伸展"
+    },
+    {
+      "id": "thought-purpose",
+      "nodeType": "Adverbial",
+      "parentId": "thought-stretch",
+      "startOffset": 2356,
+      "length": 107,
+      "label": "目的 · 变成房间的形状并填满它"
+    },
+    {
+      "id": "thought-fit",
+      "nodeType": "VerbPhrase",
+      "parentId": "thought-purpose",
+      "startOffset": 2361,
+      "length": 41,
+      "label": "第一目的 · 准确贴合房间形状"
+    },
+    {
+      "id": "thought-fill",
+      "nodeType": "CoordinateClause",
+      "parentId": "thought-purpose",
+      "startOffset": 2403,
+      "length": 60,
+      "label": "并列目的 · 直到漏斗状空间的最上方"
+    },
+    {
+      "id": "while-in-bed",
+      "nodeType": "SubordinateClause",
+      "parentId": "thought-clause",
+      "startOffset": 2501,
+      "length": 109,
+      "label": "时间从句 · 躺在床上时"
+    },
+    {
+      "id": "bed-eyes",
+      "nodeType": "Modifier",
+      "parentId": "while-in-bed",
+      "startOffset": 2541,
+      "length": 14,
+      "label": "伴随状态 · 抬眼"
+    },
+    {
+      "id": "bed-ear",
+      "nodeType": "Modifier",
+      "parentId": "while-in-bed",
+      "startOffset": 2557,
+      "length": 18,
+      "label": "伴随状态 · 竖耳听着"
+    },
+    {
+      "id": "bed-nostril",
+      "nodeType": "Modifier",
+      "parentId": "while-in-bed",
+      "startOffset": 2577,
+      "length": 16,
+      "label": "伴随状态 · 鼻翼抗拒"
+    },
+    {
+      "id": "bed-heart",
+      "nodeType": "Modifier",
+      "parentId": "while-in-bed",
+      "startOffset": 2595,
+      "length": 15,
+      "label": "伴随状态 · 心脏跳动"
+    },
+    {
+      "id": "until-habit",
+      "nodeType": "SubordinateClause",
+      "parentId": "thought-clause",
+      "startOffset": 2613,
+      "length": 244,
+      "label": "时间从句 · 直到习惯改变感受"
+    },
+    {
+      "id": "habit-curtains",
+      "nodeType": "CoordinateClause",
+      "parentId": "until-habit",
+      "startOffset": 2643,
+      "length": 29,
+      "label": "动作一 · 改变窗帘的颜色"
+    },
+    {
+      "id": "habit-clock",
+      "nodeType": "CoordinateClause",
+      "parentId": "until-habit",
+      "startOffset": 2674,
+      "length": 21,
+      "label": "动作二 · 使座钟沉默"
+    },
+    {
+      "id": "habit-mirror",
+      "nodeType": "CoordinateClause",
+      "parentId": "until-habit",
+      "startOffset": 2697,
+      "length": 47,
+      "label": "动作三 · 教会斜镜怜悯"
+    },
+    {
+      "id": "habit-smell",
+      "nodeType": "CoordinateClause",
+      "parentId": "until-habit",
+      "startOffset": 2746,
+      "length": 56,
+      "label": "动作四 · 掩去岩兰草的气味"
+    },
+    {
+      "id": "habit-chase",
+      "nodeType": "Parenthetical",
+      "parentId": "habit-smell",
+      "startOffset": 2757,
+      "length": 25,
+      "label": "插入补充 · 或许是完全驱散"
+    },
+    {
+      "id": "habit-ceiling",
+      "nodeType": "CoordinateClause",
+      "parentId": "until-habit",
+      "startOffset": 2803,
+      "length": 54,
+      "label": "动作五 · 让天花板显得低了些"
+    }
+  ]
+}

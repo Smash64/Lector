@@ -1,0 +1,28 @@
+@fr
+0 S|引出外省房间|C’étaient de ces chambres de province
+1 R|qui 回指 chambres|qui … nous enchantent des mille odeurs
+2 I|两道破折号之间的类比|de même qu’en certains pays … par des myriades de protozoaires
+3 R|修饰 protozoaires|que nous ne voyons pas
+2 P|令人陶醉的万千气息|des mille odeurs
+3 R|qu’ 作宾语，y 指房间|qu’y dégagent
+4 N|倒装在动词后的主语|les vertus, la sagesse, les habitudes, toute une vie secrète, invisible, surabondante et morale
+5 R|que 回指 toute une vie|que l’atmosphère y tient en suspens
+3 A|分号后重提 odeurs|odeurs naturelles encore
+4 D|气息的自然属性|naturelles encore, certes, et couleur du temps
+5 D|与乡野比较|comme celles de la campagne voisine
+4 D|转折后的室内气息|mais déjà casanières, humaines et renfermées
+5 A|用果酱重述气息|gelée exquise, industrieuse et limpide de tous les fruits de l’année
+6 R|qui 回指 fruits|qui ont quitté le verger pour l’armoire
+4 D|季节性与居家属性|saisonnières, mais mobilières et domestiques
+5 D|分词修饰气息|corrigeant le piquant de la gelée blanche … par la douceur du pain chaud
+5 D|像钟一样悠闲而准时|oisives et ponctuelles comme une horloge de village
+5 D|成对排列的性格|flâneuses et rangées, insoucieuses et prévoyantes
+5 D|赋予气息以人性|lingères, matinales, dévotes
+5 D|heureuses 引出两项补足语|heureuses
+6 P|第一项补足语|d’une paix
+7 R|qui 回指 paix|qui n’apporte qu’un surcroît d’anxiété
+6 P|第二项补足语|et d’un prosaïsme
+7 R|qui 回指 prosaïsme|qui sert de grand réservoir de poésie
+8 P|对谁而言|à celui
+9 R|qui 回指 celui|qui la traverse sans y avoir vécu
+@end

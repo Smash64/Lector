@@ -1,0 +1,303 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+
+namespace Lector.Core.SentenceStudio;
+
+/// <summary>Aligns an ordered reading outline to the source. Only the linguistic decisions come from the model.</summary>
+internal sealed class SentenceOutlineReader
+{
+    private sealed record Row(string Id, SyntaxNodeType Type, string Label, string[] Pieces)
+    {
+        internal List<Row> Children { get; } = [];
+    }
+
+    private readonly record struct Match(int Start, int End, string? Head);
+    private readonly string original;
+    private readonly string searchable;
+    private readonly int[] originalOffsets;
+    private readonly HashSet<string> issues;
+    private readonly List<SyntaxNode> nodes = [];
+
+    private SentenceOutlineReader(string source, HashSet<string> problems)
+    {
+        original = source;
+        issues = problems;
+        var offsets = new List<int>(source.Length + 1);
+        searchable = Normalize(source, offsets);
+        originalOffsets = offsets.ToArray();
+    }
+
+    internal static IReadOnlyList<SyntaxNode> Read(string source, JsonElement outline, HashSet<string> issues)
+    {
+        if (outline.ValueKind != JsonValueKind.Array || outline.GetArrayLength() is 0 or > SentenceAnalysisValidator.MaximumItemsPerLayer)
+        {
+            issues.Add("outline:invalid-array");
+            return [];
+        }
+        var roots = new List<Row>();
+        var stack = new List<Row>();
+        var count = 0;
+        foreach (var item in outline.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Array || item.GetArrayLength() != 4 ||
+                item[0].ValueKind != JsonValueKind.Number || !item[0].TryGetInt32(out var depth) ||
+                depth < 0 || depth > stack.Count || depth > 48 ||
+                item[1].ValueKind != JsonValueKind.String || item[2].ValueKind != JsonValueKind.String ||
+                item[3].ValueKind != JsonValueKind.String)
+            {
+                issues.Add("outline:invalid-row");
+                return [];
+            }
+            var type = Enum.TryParse<SyntaxNodeType>(item[1].GetString(), true, out var parsed) && Enum.IsDefined(parsed)
+                ? parsed : SyntaxNodeType.Other;
+            AddRow(roots, stack, ++count, depth, type, item[2].GetString()!, item[3].GetString()!);
+        }
+        return Align(source, issues, roots, count);
+    }
+
+    internal static bool TryReadLines(SentenceAnalysis analysis, string payload, HashSet<string> issues,
+        out SentenceAnalysis result)
+    {
+        var body = payload.AsSpan().Trim();
+        if (body.StartsWith("```") && body.EndsWith("```"))
+        {
+            var newline = body.IndexOf('\n');
+            if (newline >= 3 && newline < body.Length - 3)
+                body = body[(newline + 1)..^3].Trim();
+        }
+        result = analysis;
+        if (!body.StartsWith("@", StringComparison.Ordinal))
+            return false;
+        var lines = body.EnumerateLines();
+        lines.MoveNext();
+        var language = lines.Current.Trim()[1..].Trim();
+        if (language.Length is < 2 or > 35 || language.ContainsAnyExcept("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-"))
+        {
+            issues.Add("outline:invalid-language");
+            return true;
+        }
+        var roots = new List<Row>();
+        var stack = new List<Row>();
+        var count = 0;
+        var complete = false;
+        while (lines.MoveNext())
+        {
+            var line = lines.Current.Trim();
+            if (line.IsEmpty) continue;
+            if (line.SequenceEqual("@end") && !complete)
+            {
+                complete = true;
+                continue;
+            }
+            var space = line.IndexOf(' ');
+            var firstPipe = line.IndexOf('|');
+            var secondPipe = firstPipe < 0 ? -1 : line[(firstPipe + 1)..].IndexOf('|');
+            if (complete || count >= SentenceAnalysisValidator.MaximumItemsPerLayer ||
+                space < 1 || firstPipe <= space + 1 || secondPipe < 0 ||
+                !int.TryParse(line[..space], NumberStyles.None, CultureInfo.InvariantCulture, out var depth) ||
+                depth > stack.Count || depth > 48)
+            {
+                issues.Add("outline:invalid-row");
+                return true;
+            }
+            secondPipe += firstPipe + 1;
+            var type = line[(space + 1)..firstPipe].Trim() switch
+            {
+                "S" => SyntaxNodeType.Sentence, "M" => SyntaxNodeType.MainClause,
+                "R" => SyntaxNodeType.SubordinateClause, "C" => SyntaxNodeType.CoordinateClause,
+                "N" => SyntaxNodeType.NounPhrase, "V" => SyntaxNodeType.VerbPhrase,
+                "A" => SyntaxNodeType.Apposition, "I" => SyntaxNodeType.Parenthetical,
+                "D" => SyntaxNodeType.Modifier, "P" => SyntaxNodeType.Complement, _ => SyntaxNodeType.Other
+            };
+            AddRow(roots, stack, ++count, depth, type, line[(firstPipe + 1)..secondPipe].Trim().ToString(),
+                line[(secondPipe + 1)..].Trim().ToString());
+        }
+        if (!complete || count == 0)
+        {
+            issues.Add("outline:incomplete");
+            return true;
+        }
+        result = analysis with
+        {
+            Language = language.ToString(),
+            Metadata = analysis.Metadata with { Language = language.ToString() },
+            Nodes = Align(analysis.OriginalText, issues, roots, count)
+        };
+        return true;
+    }
+
+    private static void AddRow(List<Row> roots, List<Row> stack, int count, int depth, SyntaxNodeType type,
+        string label, string head)
+    {
+        var pieces = head.Replace("[…]", "…", StringComparison.Ordinal).Replace("[...]", "…", StringComparison.Ordinal)
+            .Replace("...", "…", StringComparison.Ordinal).Split('…', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(piece => Normalize(piece)).ToArray();
+        var row = new Row(count.ToString(CultureInfo.InvariantCulture), depth == 0 ? SyntaxNodeType.Sentence : type, label, pieces);
+        if (stack.Count > depth)
+            stack.RemoveRange(depth, stack.Count - depth);
+        (depth == 0 ? roots : stack[^1].Children).Add(row);
+        stack.Add(row);
+    }
+
+    private static IReadOnlyList<SyntaxNode> Align(string source, HashSet<string> issues, List<Row> roots, int count)
+    {
+        var reader = new SentenceOutlineReader(source, issues);
+        reader.AlignSiblings(roots, null, 0, reader.searchable.Length);
+        if (reader.nodes.Count == 1 && count > 1)
+            issues.Add("outline:no-structure");
+        return reader.nodes;
+    }
+
+    // Siblings are in reading order. Comparing the leftmost and rightmost possible alignments
+    // resolves repeated phrases when their neighbors disambiguate them; otherwise they are not highlighted.
+    private int AlignSiblings(List<Row> rows, string? parentId, int start, int end)
+    {
+        var earliest = new Match?[rows.Count];
+        var cursor = start;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            earliest[i] = Find(rows[i].Pieces, cursor, end, reverse: false);
+            if (earliest[i] is { } found)
+                cursor = found.End;
+        }
+        cursor = end;
+        for (var i = rows.Count - 1; i >= 0; i--)
+        {
+            if (earliest[i] is not { } first)
+                continue;
+            var latest = Find(rows[i].Pieces, start, cursor, reverse: true);
+            if (latest is { } last)
+                cursor = last.Start;
+            var fixedOpening = parentId is null && i == 0 && first.Start == start && rows[i].Pieces.Length == 1;
+            if (!fixedOpening && (latest?.Start != first.Start || latest?.End != first.End))
+                earliest[i] = null;
+        }
+
+        var lastOriginalEnd = 0;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var next = i + 1;
+            while (next < rows.Count && earliest[next] is null)
+                next++;
+            var limit = next < rows.Count ? earliest[next]!.Value.Start : end;
+            var match = earliest[i];
+            var row = rows[i];
+            var previousEnd = lastOriginalEnd == 0 ? start : Array.BinarySearch(originalOffsets, lastOriginalEnd);
+            if (match is null && previousEnd >= start && previousEnd < limit)
+                match = FindWithContext(row, previousEnd, limit);
+            if (match is null)
+            {
+                issues.Add("outline:unresolved-head");
+                // The only root is the complete input, so its children can still be located safely.
+                if (parentId is not null || rows.Count != 1 || rows[i].Children.Count == 0)
+                {
+                    // A paraphrased heading need not discard a whole valid subtree. Only promote
+                    // uniquely anchored children found between the surrounding siblings.
+                    if (parentId is not null && rows[i].Children.Count > 0)
+                    {
+                        if (previousEnd >= start && previousEnd < limit)
+                            lastOriginalEnd = Math.Max(lastOriginalEnd, AlignSiblings(rows[i].Children, parentId, previousEnd, limit));
+                    }
+                    continue;
+                }
+                match = new Match(start, start, null);
+            }
+            var firstOffset = originalOffsets[match.Value.Start];
+            var index = nodes.Count;
+            var node = new SyntaxNode(row.Id, default, row.Type)
+                { ParentId = parentId, Label = row.Label, Head = match.Value.Head };
+            nodes.Add(node);
+            var lastOffset = originalOffsets[match.Value.End];
+            if (row.Children.Count > 0)
+                lastOffset = Math.Max(lastOffset, AlignSiblings(row.Children, row.Id, match.Value.Start, limit));
+            if (parentId is null)
+            {
+                if (i == 0) firstOffset = 0;
+                lastOffset = originalOffsets[limit];
+                while (lastOffset > firstOffset && char.IsWhiteSpace(original[lastOffset - 1]))
+                    lastOffset--;
+            }
+            nodes[index] = node with { Span = new TextSpan(firstOffset, lastOffset - firstOffset) };
+            lastOriginalEnd = Math.Max(lastOriginalEnd, lastOffset);
+        }
+        return lastOriginalEnd;
+    }
+
+    private Match? FindWithContext(Row row, int start, int end)
+    {
+        var first = Find(row.Pieces, start, end, reverse: false);
+        if (first is null) return null;
+        // An interrupted relative can contain another occurrence of "qui" before its own verb.
+        // An unambiguous child (e.g. the opening of the aside) must fall after the parent's start.
+        var latestStart = end;
+        foreach (var child in row.Children)
+        {
+            var early = Find(child.Pieces, start, end, reverse: false);
+            if (early is null) continue;
+            var late = Find(child.Pieces, start, end, reverse: true);
+            if (early.Value.Start == late?.Start)
+                latestStart = Math.Min(latestStart, early.Value.Start);
+        }
+        var last = Find(row.Pieces, start, end, reverse: true, latestStart);
+        return first.Value.Start == last?.Start && first.Value.End == last?.End ? first : null;
+    }
+
+    private Match? Find(string[] pieces, int start, int end, bool reverse, int latestStart = int.MaxValue)
+    {
+        if (pieces.Length == 0) return null;
+        var exactPieces = reverse ? null : new string[pieces.Length];
+        var first = -1;
+        var last = -1;
+        for (var step = 0; step < pieces.Length; step++)
+        {
+            var index = reverse ? pieces.Length - step - 1 : step;
+            var piece = pieces[index];
+            if (reverse && index == 0 && latestStart < end)
+                end = Math.Min(end, latestStart + piece.Length);
+            int at;
+            while (true)
+            {
+                var window = searchable.AsSpan(start, end - start);
+                var relative = reverse ? window.LastIndexOf(piece, StringComparison.Ordinal) : window.IndexOf(piece, StringComparison.Ordinal);
+                if (relative < 0) return null;
+                at = start + relative;
+                if (!SentenceAnalysisValidator.InsideAlphabeticWord(searchable, at) &&
+                    !SentenceAnalysisValidator.InsideAlphabeticWord(searchable, at + piece.Length)) break;
+                if (reverse) end = at + piece.Length - 1;
+                else start = at + 1;
+            }
+            if (index == 0) first = at;
+            if (index == pieces.Length - 1) last = at + piece.Length;
+            if (exactPieces is not null)
+                exactPieces[index] = original[originalOffsets[at]..originalOffsets[at + piece.Length]];
+            if (reverse) end = at;
+            else start = at + piece.Length;
+        }
+        return new Match(first, last, exactPieces is null ? null : string.Join(" … ", exactPieces));
+    }
+
+    private static string Normalize(string value, List<int>? offsets = null)
+    {
+        var result = new StringBuilder(value.Length);
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (char.IsWhiteSpace(c))
+            {
+                if (result.Length > 0 && result[^1] == ' ') continue;
+                c = ' ';
+            }
+            else c = c switch
+            {
+                '’' or '‘' or 'ʼ' => '\'',
+                '–' or '—' or '‑' => '-',
+                _ => char.ToUpperInvariant(c)
+            };
+            offsets?.Add(i);
+            result.Append(c);
+        }
+        offsets?.Add(value.Length);
+        return result.ToString();
+    }
+}
