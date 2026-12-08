@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Lector.Infrastructure.Persistence;
 
-public sealed class SqliteConversationRepository : IConversationRepository
+public sealed partial class SqliteConversationRepository : IConversationRepository, IConversationArchiveRepository
 {
     private const string ConversationColumns = "id, title, created_at, updated_at, is_archived, category";
     private const string AttachmentColumns = "a.id, a.name, a.media_type, a.capture_method, a.process_name, a.window_title, a.captured_at, a.source_uri";
@@ -105,10 +105,19 @@ public sealed class SqliteConversationRepository : IConversationRepository
     public Task SetCategoryAsync(Guid id, string? category, CancellationToken ct = default) =>
         RunAsync(connection =>
         {
-            using var command = Command(connection, null, "UPDATE conversations SET category = $category WHERE id = $id;",
-                ("$id", Id(id)), ("$category", string.IsNullOrWhiteSpace(category) ? null : category.Trim()));
+            using var transaction = connection.BeginTransaction();
+            var name = string.IsNullOrWhiteSpace(category) ? null : category.Trim();
+            if (name is not null)
+            {
+                using var add = Command(connection, transaction, "INSERT OR IGNORE INTO conversation_categories VALUES ($id, $name);",
+                    ("$id", Id(Guid.NewGuid())), ("$name", name));
+                add.ExecuteNonQuery();
+            }
+            using var command = Command(connection, transaction, "UPDATE conversations SET category = $category WHERE id = $id;",
+                ("$id", Id(id)), ("$category", name));
             ct.ThrowIfCancellationRequested();
             RequireChanged(command.ExecuteNonQuery());
+            transaction.Commit();
         }, ct);
 
     // State 1 is pending, 2 is claimed by a single title request. An explicit rename clears either state.
@@ -428,6 +437,7 @@ public sealed class SqliteConversationRepository : IConversationRepository
         try
         {
             connection.Open();
+            connection.CreateCollation("LECTOR_NOCASE", (left, right) => StringComparer.OrdinalIgnoreCase.Compare(left, right));
             return connection;
         }
         catch

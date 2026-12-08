@@ -106,12 +106,12 @@ internal static class SentenceStudioEmf
             var size = Unit(Number(element, "font-size"));
             var weight = checked((int)Number(element, "font-weight", fallback: 400));
             var family = (Attribute(element, "font-family") ?? "Segoe UI").Split(',')[0].Trim();
-            Require(SetTextColor(context, Color(element, "fill")) != uint.MaxValue);
             foreach (var line in element.Elements(Svg + "tspan"))
             {
                 var value = line.Value;
                 if (value.Length == 0)
                     continue;
+                Require(SetTextColor(context, Color(line.Attribute("fill") is null ? element : line, "fill")) != uint.MaxValue);
 
                 // These faces have native glyphs for the most common fallback scripts in Studio.
                 var face = value.Any(character => character is >= '\u3040' and <= '\u30FF') ? "Yu Gothic UI" :

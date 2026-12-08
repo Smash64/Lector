@@ -203,8 +203,21 @@ button[aria-pressed="true"] {
 }
 .card-choice:hover:not(:disabled), .card-choice[aria-pressed="true"]:hover:not(:disabled) { background: var(--soft); }
 .card:has(.disclosure) .card-choice { padding-inline-end: 35px; }
-.card-label, .card-text { display: block; overflow-wrap: anywhere; }
+.card-label, .card-summary, .card-text { display: block; overflow-wrap: anywhere; }
 .card-label { margin-block-end: 1px; color: var(--muted); font-size: .86em; font-weight: 650; }
+.card-summary { color: var(--muted); font-size: .86em; margin-block: 2px 4px; }
+.branch-number { color: var(--accent); font-weight: 650; white-space: nowrap; }
+.card.branch-junction {
+  width: 12px;
+  height: 12px;
+  min-height: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  margin: 4px 0 8px 10px;
+  pointer-events: none;
+}
+.graph-card.branch-junction { margin: 0; }
 .card-text { white-space: pre-wrap; font-size: 14px; line-height: 1.38; user-select: text; }
 .disclosure {
   position: absolute;

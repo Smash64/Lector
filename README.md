@@ -14,14 +14,14 @@ Microsoft 支持在有应用包标识的桌面程序中使用 Windows OCR。可�
 
 | 操作 | 入口 |
 | --- | --- |
-| 浏览或批量删除会话 | 顶栏 **会话**显示会话预览卡片。点击卡片打开，点 **多选**后可勾选并删除。已归档的会话可在 **历史**搜索和重开 |
+| 浏览或批量删除会话 | 顶栏 **会话**显示会话预览卡片。顶栏 **档案**支持全文搜索、按归档状态筛选、创建分类和批量归类。两个页面均可多选删除会话 |
 | 在工作区和悬浮会话间切换 | 点击 **悬浮会话** 或 **打开工作区**，当前窗口隐藏。由工作区打开悬浮会话时默认置顶 |
 | 用键盘滚动对话 | 在浏览消息时按 **↑** 或 **↓**。在输入框里使用方向键移动光标 |
 | 打开悬浮窗并读取选区 | `Alt+Shift+Space`。浮窗可见并置顶时，外部应用公开的选中文字会追加到草稿，可在消息框内校对 |
 | 粘贴已复制的文字 | 手动复制目标应用的选区，再点击编写框的剪贴板图标 |
-| 保存或发送会话消息 | 点击圆形上箭头或按 `Ctrl+Enter`。连接 ChatGPT 后可发送文字和图片，也可在悬浮窗点 **解释** 或 **拓展** |
+| 保存或发送会话消息 | 点击圆形上箭头或按 `Ctrl+Enter`。连接 AI 服务后可以发送文字，也可在悬浮窗点 **解释** 或 **拓展**。选择支持图片的模型时也可以发送截图 |
 | 自定义快捷功能 | 在悬浮窗点 **＋**，编辑现有快捷按钮的名称和提示词，或添加最多四个自定义按钮 |
-| 授权 ChatGPT | **设置 → 连接 ChatGPT → 使用 ChatGPT 继续**，并在系统浏览器完成授权 |
+| 连接 AI | **设置 → AI 服务**，选择 ChatGPT、Antigravity CLI、Gemini CLI 或 DeepSeek API |
 | 截图加入会话 | `Alt+Shift+S`、托盘 **截图** 或会话中的截图按钮。框选后，图片直接加入会话草稿 |
 | 提取文本 | `Alt+Shift+T`。校对面板可复制识别文字，或将校对文字和可选截图加入会话 |
 | 取消 | 框选时按 `Esc`，校对时点击 **取消** |
@@ -29,7 +29,16 @@ Microsoft 支持在有应用包标识的桌面程序中使用 Windows OCR。可�
 
 数据默认写入 `%LOCALAPPDATA%\LECTOR`。会话数据库名为 `conversations.db`。测试或演示可以通过 `--data-dir <绝对路径>` 选用独立目录。同一目录同一时间只允许一个 LECTOR 实例。
 
-在 **设置** 中可切换界面语言和主题，在 **外观和语言 → 对话字号** 调整消息和输入框的字号。也可设定默认 ChatGPT 模型和该模型支持的推理强度。关闭设置窗口后自动保存。
+在 **设置** 中可切换界面语言和主题，在 **外观和语言 → 字号** 调整对话文字，并按相同比例缩放句法的原文和卡片。默认 AI 服务同时用于对话、快捷功能和句法。各服务会记住各自的模型设置，关闭设置窗口后自动保存。
+
+| 服务 | 配置方式 |
+| --- | --- |
+| ChatGPT | 在设置中选择「使用 ChatGPT 继续」，并在系统浏览器完成授权。 [ChatGPT 授权与数据范围](docs/SIWC_INTEGRATION.md) |
+| Antigravity CLI | 安装官方 Windows CLI，在终端运行 `agy` 并登录。LECTOR 自动查找 `agy.exe`，也可手动选择路径。可用 `agy models` 查看模型 ID。CLI 已配置 Gemini API Key 模式时也可继续使用。 [官方安装和登录](https://antigravity.google/docs/install/?tab=cli) |
+| Gemini CLI | 安装 Gemini CLI 和 Node.js，填写 Gemini API Key 或配置 `GEMINI_API_KEY`。也支持已配置的 Vertex AI 环境（`GOOGLE_GENAI_USE_VERTEXAI=true`）。 [官方安装](https://geminicli.com/docs/get-started/installation/) · [认证方式](https://geminicli.com/docs/get-started/authentication/) |
+| DeepSeek API | 填写 DeepSeek API Key，或配置 `DEEPSEEK_API_KEY`。点击「测试连接」可验证密钥并读取可用模型。默认使用 DeepSeek Flash，可接收截图。 [模型与能力](https://api-docs.deepseek.com/quick_start/pricing/) |
+
+两个 CLI 接入都用于文字请求。输入 LECTOR 的 API Key 由当前 Windows 用户加密保存，也可以用「移除已保存的密钥」改回环境变量。Antigravity CLI 使用其自己的登录和会话存储机制。
 
 ChatGPT 识图使用获授权账号的套餐额度，取决于模型的图片输入能力。发送前可在草稿中查看或移除图片。 [ChatGPT 授权与数据范围](docs/SIWC_INTEGRATION.md)
 
@@ -57,6 +66,7 @@ Get-Content -LiteralPath "$archive.sha256"
 
 ## 项目文档
 
+- [界面与交互技术规格](docs/UI-INTERACTION-SPEC.md)
 - [架构与已知限制](docs/ARCHITECTURE.md)
 - [Windows 验收矩阵与测试记录](docs/TEST_PLAN.md)
 - [数据与隐私](docs/PRIVACY.md)

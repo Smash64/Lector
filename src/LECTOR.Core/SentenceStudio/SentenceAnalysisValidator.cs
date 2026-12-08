@@ -66,7 +66,10 @@ public static class SentenceAnalysisValidator
             Nodes = nodes.Values.Select(value =>
             {
                 var entry = nodeTree[value.Id];
-                return value with { ParentId = entry.Parent, ChildIds = entry.Children, Depth = entry.Depth };
+                return value with { ParentId = entry.Parent, ChildIds = entry.Children, Depth = entry.Depth,
+                    IsJunction = value.IsJunction && entry.Parent is null && entry.Children.Count >= 2 &&
+                        value.NodeType == SyntaxNodeType.Sentence &&
+                        entry.Children.All(id => nodes[id].NodeType is SyntaxNodeType.MainClause or SyntaxNodeType.CoordinateClause) };
             }).ToArray(),
             Tokens = tokens.Values.OrderBy(value => value.StartOffset).ThenBy(value => value.Length).ToArray(),
             Dependencies = dependencies,

@@ -105,6 +105,7 @@ internal static class SentenceStudioHtml
             var assets = Assets.Value;
             var nodes = OrderedNodes(analysis.Nodes);
             var excerpts = SentenceStructureExcerpts.CreateVisible(analysis.OriginalText, nodes);
+            var marks = SentenceCardNumbers.Locate(analysis.OriginalText, nodes, excerpts);
             var indexes = nodes.Select((node, index) => (node.Id, index))
                 .ToDictionary(entry => entry.Id, entry => entry.index, StringComparer.Ordinal);
             SentenceStudioImageFile.Save(destination, stream =>
@@ -129,15 +130,40 @@ internal static class SentenceStudioHtml
                         json.WriteNumberValue(node.StartOffset);
                         json.WriteNumberValue(node.Length);
                         json.WriteStringValue(node.NodeType.ToString());
-                        json.WriteStringValue(string.IsNullOrWhiteSpace(node.Label) ? types[node.NodeType] : node.Label);
+                        json.WriteStringValue(node.IsJunction ? "" : string.IsNullOrWhiteSpace(node.Label) ? types[node.NodeType] : node.Label);
                         var excerpt = excerpts[node.Id];
-                        json.WriteStringValue(node.ChildIds.Count != 0 &&
+                        json.WriteStringValue((node.ChildIds.Count != 0 || node.IsModifierGroup) &&
                             !analysis.OriginalText.AsSpan(node.StartOffset, node.Length).SequenceEqual(excerpt) ? excerpt : null);
-                        if (!string.IsNullOrWhiteSpace(node.Explanation))
+                        if (node.Explanation is not null || node.Summary is not null || node.Translation is not null)
                             json.WriteStringValue(node.Explanation);
+                        if (node.Summary is not null || node.Translation is not null)
+                            json.WriteStringValue(node.Summary);
+                        if (node.Translation is not null)
+                            json.WriteStringValue(node.Translation);
                         json.WriteEndArray();
                     }
                     json.WriteEndArray();
+                    WriteIndexes("junctions", nodes.Where(node => node.IsJunction).Select(node => node.Id).ToArray());
+                    WriteIndexes("modifierGroups", nodes.Where(node => node.IsModifierGroup).Select(node => node.Id).ToArray());
+                    json.WriteStartObject("branchMarks");
+                    foreach (var (id, locations) in marks)
+                    {
+                        json.WriteStartArray(indexes[id].ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        foreach (var group in locations.GroupBy(mark => mark.Number))
+                        {
+                            json.WriteStartArray();
+                            foreach (var mark in group)
+                            {
+                                json.WriteStartArray();
+                                json.WriteNumberValue(mark.Offset);
+                                json.WriteNumberValue(mark.Remove);
+                                json.WriteEndArray();
+                            }
+                            json.WriteEndArray();
+                        }
+                        json.WriteEndArray();
+                    }
+                    json.WriteEndObject();
                     json.WriteStartArray("segments");
                     foreach (var segment in analysis.Segments)
                         WriteSpan(json, segment.Span);

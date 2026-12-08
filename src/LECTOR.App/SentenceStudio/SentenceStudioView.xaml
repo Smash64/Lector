@@ -1,6 +1,7 @@
 <UserControl x:Class="Lector.App.SentenceStudio.SentenceStudioView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:studio="clr-namespace:Lector.App.SentenceStudio"
              Foreground="{DynamicResource Ink}" FontFamily="Segoe UI Variable Text, Segoe UI">
     <UserControl.Resources>
         <Style x:Key="StudioTool" TargetType="Button" BasedOn="{StaticResource IconButton}">
@@ -161,11 +162,11 @@
                         <ScrollViewer MaxHeight="152" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource Studio.SpinePreview}" FontSize="12" Foreground="{DynamicResource Muted}"/>
-                                <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,3,0,0"/>
-                                <TextBlock Text="{Binding Head}" FontSize="15" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Label}" FontSize="{DynamicResource StudioCaptionSize}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                <TextBlock Text="{Binding Head}" FontSize="{DynamicResource StudioBodySize}" TextWrapping="Wrap"/>
                                 <StackPanel x:Name="PreviewBranch" Margin="12,5,0,0">
-                                    <TextBlock Text="{Binding BranchLabel}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{Binding BranchHead}" FontSize="15" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding BranchLabel}" FontSize="{DynamicResource StudioCaptionSize}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding BranchHead}" FontSize="{DynamicResource StudioBodySize}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
@@ -209,21 +210,52 @@
                         </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Border Margin="{Binding Indent}" Padding="{Binding Padding}" CornerRadius="6"
+                                <Grid>
+                                    <Ellipse x:Name="BranchJunction" Fill="{DynamicResource Accent}" Width="10" Height="10"
+                                             HorizontalAlignment="Left" Margin="10,4,0,8" Visibility="Collapsed" IsHitTestVisible="False"/>
+                                <Border x:Name="BlockCard" Margin="{Binding Indent}" Padding="{Binding Padding}" CornerRadius="6"
+                                        ToolTipService.IsEnabled="{Binding HasHoverText}" ToolTipService.InitialShowDelay="350"
+                                        AutomationProperties.HelpText="{Binding HoverText}"
                                         BorderThickness="3,0,0,0" BorderBrush="{Binding Rail}" Background="{DynamicResource ControlSurface}">
+                                    <Border.ToolTip>
+                                        <ToolTip>
+                                            <TextBlock Text="{Binding PlacementTarget.DataContext.HoverText, RelativeSource={RelativeSource AncestorType=ToolTip}}"
+                                                       FontSize="{DynamicResource ChatContentFontSize}" MaxWidth="420" TextWrapping="Wrap"/>
+                                        </ToolTip>
+                                    </Border.ToolTip>
                                     <DockPanel>
                                         <Button DockPanel.Dock="Right" Content="{Binding DisclosureGlyph}" Visibility="{Binding DisclosureVisibility}"
                                                 Focusable="True" Width="26" MinHeight="25" Padding="0" Margin="4,0,0,0"
                                                 VerticalAlignment="Top" Click="ToggleBranch_Click"
                                                 AutomationProperties.Name="{Binding DisclosureLabel}" ToolTip="{Binding DisclosureLabel}"/>
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Label}" Foreground="{DynamicResource Muted}"
-                                                       FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"/>
-                                            <TextBlock Text="{Binding Text}" FontSize="15" TextWrapping="Wrap"
-                                                       ToolTip="{Binding FullText}" Margin="0,3,0,0"/>
+                                            <TextBlock Foreground="{DynamicResource Muted}" FontWeight="SemiBold" FontSize="{DynamicResource StudioCaptionSize}" TextWrapping="Wrap"><Run Text="{Binding Number, Mode=OneWay}" Foreground="{DynamicResource Accent}"/><Run Text="{Binding Label, Mode=OneWay}"/></TextBlock>
+                                            <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource Muted}"
+                                                       FontSize="{DynamicResource StudioCaptionSize}" TextWrapping="Wrap" Margin="0,2,0,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Summary}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Summary}" Value="">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock studio:SentenceCardNumbers.Body="{Binding Body}" FontSize="{DynamicResource StudioBodySize}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsJunction}" Value="True">
+                                        <Setter TargetName="BlockCard" Property="Visibility" Value="Collapsed"/>
+                                        <Setter TargetName="BranchJunction" Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>

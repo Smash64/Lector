@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Threading;
 using Lector.App.SentenceStudio;
 
 namespace Lector.App;
@@ -14,17 +13,14 @@ public partial class MainWindow : Window
     public static readonly DependencyProperty CompactConversationCardsProperty = DependencyProperty.Register(
         nameof(CompactConversationCards), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
 
-    private enum Section { Chats, History, Settings }
-    private sealed record CategoryFilter(string Label, string? Category, bool IsAll = false);
+    private enum Section { Chats, Archive, Settings }
 
     private readonly ConversationManager conversations;
     private readonly SettingsStore settingsStore;
     private readonly SentenceStudioSessions studioSessions;
-    private readonly DispatcherTimer historyTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
-    private CancellationTokenSource? historySearch;
+    private SentenceStudioArchive? conversationArchive;
     private Section current;
     private bool chatCardsDirty = true;
-    private bool refreshingChatCategories;
     private string statusKey = "Main.Loading";
     private object?[] statusArgs = [];
 
@@ -46,7 +42,6 @@ public partial class MainWindow : Window
         this.settingsStore = settingsStore;
         this.studioSessions = studioSessions;
         CompactConversationCards = compactConversationCards;
-        historyTimer.Tick += async (_, _) => { historyTimer.Stop(); await UpdateHistoryAsync(); };
         InitializeComponent();
         DataContext = conversations;
         Localizer.Changed += LanguageChanged;
@@ -63,8 +58,7 @@ public partial class MainWindow : Window
             Localizer.Changed -= LanguageChanged;
             conversations.ConversationsChanged -= Conversations_Changed;
             conversations.PropertyChanged -= ConversationState_Changed;
-            historyTimer.Stop();
-            historySearch?.Cancel();
+            conversationArchive?.Close();
         };
         ShowSection(Section.Chats);
         RefreshStatus();
@@ -93,7 +87,8 @@ public partial class MainWindow : Window
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && studioSessions.TryEscape(this))
+        if (e.Key == Key.Escape && (studioSessions.TryEscape(this) ||
+            (conversationArchive is { IsVisible: true } archive && archive.TryEscape())))
             e.Handled = true;
     }
 
@@ -112,22 +107,25 @@ public partial class MainWindow : Window
         StatusFooter.Visibility = showStatus ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void LanguageChanged(object? sender, EventArgs args)
+    private async void LanguageChanged(object? sender, EventArgs args)
     {
         RefreshStatus();
-        HistoryList.Items.Refresh();
         InvalidateConversationCards();
+        if (current == Section.Archive && conversationArchive is { } archive)
+            await archive.RefreshAsync();
     }
 
     private void ShowSection(Section section)
     {
+        if (current == Section.Archive && section == Section.Chats)
+            conversationArchive?.Close();
         if (section != Section.Settings)
             current = section;
         ChatsTab.IsChecked = section == Section.Chats;
-        HistoryTab.IsChecked = section == Section.History;
+        ArchiveTab.IsChecked = section == Section.Archive;
         SettingsTab.IsChecked = section == Section.Settings;
         ChatsPage.Visibility = current == Section.Chats ? Visibility.Visible : Visibility.Collapsed;
-        HistoryPage.Visibility = current == Section.History ? Visibility.Visible : Visibility.Collapsed;
+        ConversationArchiveHost.Visibility = current == Section.Archive ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void Navigate_Click(object sender, RoutedEventArgs args)
@@ -140,13 +138,26 @@ public partial class MainWindow : Window
             case Section.Chats:
                 ShowGallery();
                 break;
-            case Section.History:
-                await UpdateHistoryAsync();
+            case Section.Archive:
+                await OpenConversationArchiveAsync();
                 break;
             case Section.Settings:
                 SettingsRequested?.Invoke();
                 break;
         }
+    }
+
+    private async Task OpenConversationArchiveAsync()
+    {
+        if (conversations.OpenArchive() is not { } store)
+            return;
+        if (conversationArchive is null)
+        {
+            conversationArchive = new SentenceStudioArchive();
+            conversationArchive.OpenRequested += entry => OpenChatAsync(Guid.Parse(entry.Path));
+            ConversationArchiveHost.Content = conversationArchive;
+        }
+        await conversationArchive.OpenAsync(store);
     }
 
     private void Float_Click(object sender, RoutedEventArgs args) => FloatRequested?.Invoke();
@@ -157,7 +168,6 @@ public partial class MainWindow : Window
         if (conversations.StartNewDraft())
         {
             studioSessions.Hide(this);
-            ChatCategoryFilter.SelectedIndex = 0;
             ShowChats();
         }
     }
@@ -212,13 +222,12 @@ public partial class MainWindow : Window
         if (sender is not ContextMenu menu)
             return;
 
-        var hasCategory = menu.PlacementTarget is FrameworkElement { DataContext: ConversationRow { Category: not null } };
         foreach (var item in menu.Items.OfType<MenuItem>())
         {
             if (item.IsCheckable)
                 item.IsChecked = (item.Tag is "Compact") == CompactConversationCards;
             else
-                item.IsEnabled = !conversations.HasLocalOperation && (item.Tag is not "RemoveCategory" || hasCategory);
+                item.IsEnabled = !conversations.HasLocalOperation;
         }
     }
 
@@ -226,18 +235,6 @@ public partial class MainWindow : Window
     {
         if (sender is MenuItem { DataContext: ConversationRow row })
             await ConversationDialogs.RenameCardAsync(this, conversations, row);
-    }
-
-    private async void SetCardCategory_Click(object sender, RoutedEventArgs args)
-    {
-        if (sender is MenuItem { DataContext: ConversationRow row })
-            await ConversationDialogs.CategorizeCardAsync(this, conversations, row, CategoryNames(conversations.Recent));
-    }
-
-    private async void RemoveCardCategory_Click(object sender, RoutedEventArgs args)
-    {
-        if (sender is MenuItem { DataContext: ConversationRow { Category: not null } row })
-            await conversations.SetCategoryAsync(row.Id, null);
     }
 
     private void ChatCardMode_Click(object sender, RoutedEventArgs args)
@@ -286,7 +283,6 @@ public partial class MainWindow : Window
             ? ConversationCards.SelectedItems.Cast<ConversationRow>().Select(row => row.Id).ToHashSet()
             : [];
         var rows = conversations.Recent;
-        RefreshCategoryOptions(rows);
         RenderConversationCards(rows, selected);
         chatCardsDirty = false;
     }
@@ -298,53 +294,12 @@ public partial class MainWindow : Window
             RefreshConversationCards();
     }
 
-    private static string[] CategoryNames(IReadOnlyList<ConversationRow> rows) =>
-        rows.Select(row => row.Category).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(category => category, StringComparer.CurrentCultureIgnoreCase).ToArray();
-
-    private void RefreshCategoryOptions(IReadOnlyList<ConversationRow> rows)
+    private void RenderConversationCards(IReadOnlyList<ConversationRow> rows, HashSet<Guid> selected)
     {
-        var previous = ChatCategoryFilter.SelectedItem as CategoryFilter;
-        CategoryFilter[] options =
-        [
-            new(Localizer.Text("Main.BackToChats"), null, IsAll: true),
-            new(Localizer.Text("Main.UncategorizedChats"), null),
-            .. CategoryNames(rows).Select(name => new CategoryFilter(name, name))
-        ];
-        var selection = previous is { IsAll: false }
-            ? options.FirstOrDefault(option => !option.IsAll &&
-                string.Equals(option.Category, previous.Category, StringComparison.OrdinalIgnoreCase))
-            : null;
-        refreshingChatCategories = true;
-        try
-        {
-            ChatCategoryFilter.ItemsSource = options;
-            ChatCategoryFilter.SelectedItem = selection ?? options[0];
-        }
-        finally { refreshingChatCategories = false; }
-    }
-
-    private void ChatCategoryFilter_Changed(object sender, SelectionChangedEventArgs args)
-    {
-        if (!refreshingChatCategories && ConversationCards is not null)
-        {
-            ConversationCards.UnselectAll();
-            RenderConversationCards(conversations.Recent, []);
-        }
-    }
-
-    private void RenderConversationCards(IReadOnlyList<ConversationRow> allRows, HashSet<Guid> selected)
-    {
-        var filter = ChatCategoryFilter.SelectedItem as CategoryFilter;
-        var rows = filter is { IsAll: false }
-            ? allRows.Where(row => string.Equals(row.Category, filter.Category, StringComparison.OrdinalIgnoreCase)).ToArray()
-            : allRows;
         ConversationCards.ItemsSource = rows;
         foreach (var row in rows.Where(row => selected.Contains(row.Id)))
             ConversationCards.SelectedItems.Add(row);
         EmptyChatGallery.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyChatGallery.SetResourceReference(TextBlock.TextProperty,
-            filter is { IsAll: false } ? "Main.NoChatsInCategory" : "Main.NoChats");
         SelectChatsButton.IsEnabled = rows.Count != 0 || IsSelectingChats;
         RefreshChatSelection();
     }
@@ -364,72 +319,19 @@ public partial class MainWindow : Window
     private async void Edit_Click(object sender, RoutedEventArgs args) => await ConversationDialogs.EditAsync(this, conversations);
     private async void Delete_Click(object sender, RoutedEventArgs args) => await ConversationDialogs.DeleteAsync(this, conversations);
 
-    private void HistorySearch_Changed(object sender, TextChangedEventArgs args) => ScheduleHistory();
-    private void HistoryFilter_Changed(object sender, SelectionChangedEventArgs args) => ScheduleHistory();
-    private void Conversations_Changed(object? sender, EventArgs args)
+    private async void Conversations_Changed(object? sender, EventArgs args)
     {
         InvalidateConversationCards();
-        ScheduleHistory();
+        if (current == Section.Archive && conversationArchive is { } archive)
+            await archive.RefreshAsync();
     }
 
     private void ConversationState_Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(ConversationManager.CanDeleteMany))
+        {
             RefreshChatSelection();
-    }
-
-    private void ScheduleHistory()
-    {
-        if (current != Section.History)
-            return;
-        historyTimer.Stop();
-        historyTimer.Start();
-    }
-
-    private async Task UpdateHistoryAsync()
-    {
-        if (current != Section.History)
-            return;
-        using var request = new CancellationTokenSource();
-        var previous = historySearch;
-        historySearch = request;
-        previous?.Cancel();
-        try
-        {
-            bool? archived = HistoryFilter.SelectedIndex switch { 0 => false, 1 => true, _ => null };
-            var results = await conversations.SearchAsync(HistorySearch.Text, archived, request.Token);
-            if (!request.IsCancellationRequested)
-            {
-                HistoryList.ItemsSource = results;
-                HistoryEmpty.Visibility = results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            }
-        }
-        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
-        catch (Exception) { SetStatus("Chat.LocalError"); }
-        finally
-        {
-            if (ReferenceEquals(historySearch, request))
-                historySearch = null;
-        }
-    }
-
-    private async void History_Open(object sender, MouseButtonEventArgs args) => await OpenHistoryAsync();
-    private async void OpenHistory_Click(object sender, RoutedEventArgs args) => await OpenHistoryAsync();
-    private async void History_KeyDown(object sender, KeyEventArgs args)
-    {
-        if (args.Key == Key.Enter)
-            await OpenHistoryAsync();
-    }
-    private void HistorySelection_Changed(object sender, SelectionChangedEventArgs args) =>
-        OpenHistoryButton.IsEnabled = HistoryList.SelectedItem is ConversationRow;
-
-    private async Task OpenHistoryAsync()
-    {
-        if (HistoryList.SelectedItem is ConversationRow row)
-        {
-            await conversations.SelectAsync(row.Id);
-            if (conversations.ActiveId == row.Id)
-                ShowChats();
+            conversationArchive?.RefreshDeleteState();
         }
     }
 }

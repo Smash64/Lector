@@ -9,9 +9,9 @@ using Lector.Core.SentenceStudio;
 namespace Lector.App.SentenceStudio;
 
 internal sealed record SentenceAnalysisOptions(string ResponseLanguage, string TranslationLanguage,
-    string? ModelId, string? ReasoningEffort);
+    string? ModelId, string? ReasoningEffort, AiService Service = AiService.ChatGpt);
 
-internal sealed class SentenceStudioHistory(string dataDirectory)
+internal sealed class SentenceStudioHistory(string dataDirectory) : IReadingArchive
 {
     internal const string FolderName = "SentenceStudioHistory";
     private const int OutlineVersion = 2;
@@ -25,14 +25,7 @@ internal sealed class SentenceStudioHistory(string dataDirectory)
         Converters = { new JsonStringEnumConverter() }
     };
 
-    internal sealed record Entry(string Path, string Preview, DateTime UpdatedAt)
-    {
-        public Guid? CategoryId { get; init; }
-    }
-
-    internal sealed record Category(Guid Id, string Name);
-    internal sealed record Archive(IReadOnlyList<Entry> Entries, IReadOnlyList<Category> Categories);
-    private sealed record ArchiveIndex(List<Category> Categories, Dictionary<string, Guid> Memberships);
+    private sealed record ArchiveIndex(List<ArchiveCategory> Categories, Dictionary<string, Guid> Memberships);
 
     private string PathFor(string source) => Path.Combine(directory,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source))) + ".jsonl");
@@ -57,7 +50,10 @@ internal sealed class SentenceStudioHistory(string dataDirectory)
                     {
                         node.Id, node.ParentId, node.NodeType, node.StartOffset, node.Length,
                         Label = string.IsNullOrEmpty(node.Label) ? null : node.Label,
-                        Head = node.ChildIds.Count > 0 ? node.Head : null, node.Explanation
+                        Head = node.ChildIds.Count > 0 || node.IsModifierGroup ? node.Head : null,
+                        IsJunction = node.IsJunction ? true : (bool?)null,
+                        IsModifierGroup = node.IsModifierGroup ? true : (bool?)null,
+                        node.Explanation, node.Summary, node.Translation
                     }),
                     Segments = analysis.Segments.Select(segment => new
                     {
@@ -65,7 +61,8 @@ internal sealed class SentenceStudioHistory(string dataDirectory)
                     })
                 }, Format));
             }
-            File.Move(temporary, path, overwrite: true);
+            lock (archiveGate)
+                File.Move(temporary, path, overwrite: true);
         }
         finally { File.Delete(temporary); }
     });
@@ -96,35 +93,35 @@ internal sealed class SentenceStudioHistory(string dataDirectory)
             }
         }, ct);
 
-    internal Task<IReadOnlyList<Entry>> ListAsync() => Task.Run(() => ReadEntries());
+    internal Task<IReadOnlyList<ArchiveEntry>> ListAsync() => Task.Run(() => ReadEntries());
 
-    internal Task<IReadOnlyList<Entry>> ListRecentAsync(int count, CancellationToken ct) =>
+    internal Task<IReadOnlyList<ArchiveEntry>> ListRecentAsync(int count, CancellationToken ct) =>
         Task.Run(() => ReadEntries(limit: count, ct: ct), ct);
 
-    internal Task<Archive> ListArchiveAsync() => Task.Run(() =>
+    public Task<ArchiveSnapshot> ListArchiveAsync() => Task.Run(() =>
     {
         ArchiveIndex index;
         lock (archiveGate)
             index = ReadIndex();
         var categories = index.Categories.OrderBy(category => category.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
-        return new Archive(ReadEntries(index.Memberships), categories);
+        return new ArchiveSnapshot(ReadEntries(index.Memberships), categories);
     });
 
-    internal Task<Category> CreateCategoryAsync(string name) => EditIndexAsync(index =>
+    public Task<ArchiveCategory> CreateCategoryAsync(string name) => EditIndexAsync(index =>
     {
-        var category = new Category(Guid.NewGuid(), ValidateName(index, name));
+        var category = new ArchiveCategory(Guid.NewGuid(), ValidateName(index, name));
         index.Categories.Add(category);
         return category;
     });
 
-    internal Task RenameCategoryAsync(Guid id, string name) => EditIndexAsync(index =>
+    public Task RenameCategoryAsync(Guid id, string name) => EditIndexAsync(index =>
     {
         var position = CategoryPosition(index, id);
-        index.Categories[position] = new Category(id, ValidateName(index, name, id));
+        index.Categories[position] = new ArchiveCategory(id, ValidateName(index, name, id));
         return true;
     });
 
-    internal Task DeleteCategoryAsync(Guid id) => EditIndexAsync(index =>
+    public Task DeleteCategoryAsync(Guid id) => EditIndexAsync(index =>
     {
         index.Categories.RemoveAt(CategoryPosition(index, id));
         foreach (var member in index.Memberships.Where(item => item.Value == id).Select(item => item.Key).ToArray())
@@ -132,12 +129,12 @@ internal sealed class SentenceStudioHistory(string dataDirectory)
         return true;
     });
 
-    internal Task SetCategoryAsync(IReadOnlyList<Entry> entries, Guid? categoryId)
+    public Task SetCategoryAsync(IReadOnlyList<ArchiveEntry> entries, Guid? categoryId)
     {
         if (entries.Count == 0)
             return Task.CompletedTask;
 
-        var paths = entries.Select(entry => EntryPath(entry)).ToArray();
+        var paths = entries.Select(EntryPath).ToArray();
         return EditIndexAsync(index =>
         {
             if (categoryId is { } category)
@@ -157,13 +154,13 @@ internal sealed class SentenceStudioHistory(string dataDirectory)
         });
     }
 
-    private IReadOnlyList<Entry> ReadEntries(IReadOnlyDictionary<string, Guid>? memberships = null,
+    private IReadOnlyList<ArchiveEntry> ReadEntries(IReadOnlyDictionary<string, Guid>? memberships = null,
         int limit = int.MaxValue, CancellationToken ct = default)
     {
         if (limit <= 0 || !Directory.Exists(directory))
             return [];
 
-        var entries = new List<Entry>();
+        var entries = new List<ArchiveEntry>();
         foreach (var file in new DirectoryInfo(directory).EnumerateFiles("*.jsonl").OrderByDescending(file => file.LastWriteTimeUtc))
         {
             ct.ThrowIfCancellationRequested();
@@ -173,7 +170,7 @@ internal sealed class SentenceStudioHistory(string dataDirectory)
                 if (reader.ReadLine() is { } line && JsonSerializer.Deserialize<string>(line) is { Length: > 0 } source)
                 {
                     var category = memberships?.GetValueOrDefault(file.Name) ?? Guid.Empty;
-                    entries.Add(new Entry(file.FullName, Preview(source), file.LastWriteTime)
+                    entries.Add(new ArchiveEntry(file.FullName, Preview(source), file.LastWriteTime)
                         { CategoryId = category == Guid.Empty ? null : category });
                     if (entries.Count == limit)
                         break;
@@ -184,7 +181,7 @@ internal sealed class SentenceStudioHistory(string dataDirectory)
         return entries;
     }
 
-    internal Task<SentenceAnalysis> ReadAsync(Entry entry) => Task.Run(() =>
+    internal Task<SentenceAnalysis> ReadAsync(ArchiveEntry entry) => Task.Run(() =>
     {
         using var reader = Open(entry.Path);
         var source = JsonSerializer.Deserialize<string>(reader.ReadLine() ?? "null")
@@ -193,38 +190,53 @@ internal sealed class SentenceStudioHistory(string dataDirectory)
         return SentenceAnalysisBalance.Prepare(LegacyAnalysisAdapter.Convert(source, json).Analysis);
     });
 
-    internal Task DeleteAsync(Entry entry) => Task.Run(() =>
+    internal Task DeleteAsync(ArchiveEntry entry) => DeleteManyAsync([entry]);
+
+    public Task DeleteManyAsync(IReadOnlyList<ArchiveEntry> entries) => Task.Run(() =>
     {
-        var path = EntryPath(entry);
+        var paths = entries.Select(EntryPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         lock (archiveGate)
         {
-            var name = Path.GetFileName(path);
-            ArchiveIndex index;
+            ArchiveIndex? index;
             try { index = ReadIndex(); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 // An unreadable archive index must not prevent ordinary history deletion.
-                DeleteFile(path);
-                return;
+                index = null;
             }
-            if (!index.Memberships.Remove(name, out var category))
+            var assignments = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+            if (index is not null)
             {
-                DeleteFile(path);
-                return;
+                foreach (var path in paths)
+                {
+                    var name = Path.GetFileName(path);
+                    if (index.Memberships.Remove(name, out var category)) assignments.Add(name, category);
+                }
+                if (assignments.Count > 0) SaveIndex(index);
             }
 
-            SaveIndex(index);
-            try { DeleteFile(path); }
+            var deleted = 0;
+            try
+            {
+                for (; deleted < paths.Length; deleted++) DeleteFile(paths[deleted]);
+            }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                index.Memberships.Add(name, category);
-                SaveIndex(index);
+                if (index is not null && assignments.Count > 0)
+                {
+                    foreach (var path in paths.Skip(deleted))
+                    {
+                        var name = Path.GetFileName(path);
+                        if (assignments.TryGetValue(name, out var category)) index.Memberships.Add(name, category);
+                    }
+                    SaveIndex(index);
+                }
                 throw;
             }
         }
     });
 
-    private string EntryPath(Entry entry)
+    private string EntryPath(ArchiveEntry entry)
     {
         var path = Path.GetFullPath(entry.Path);
         if (!string.Equals(Path.GetDirectoryName(path), Path.GetFullPath(directory), StringComparison.OrdinalIgnoreCase) ||

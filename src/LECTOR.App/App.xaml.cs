@@ -1,8 +1,6 @@
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
-using System.Text;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
@@ -12,6 +10,7 @@ using Forms = System.Windows.Forms;
 using Lector.App.SentenceStudio;
 using Lector.Core;
 using Lector.Infrastructure.ChatGpt;
+using Lector.Infrastructure.ModelServices;
 using Lector.Infrastructure.Persistence;
 using Lector.Infrastructure.Windows;
 using Microsoft.Win32;
@@ -27,9 +26,14 @@ public partial class App : Application
     private IGlobalHotkeyService? hotkeys;
     private Mutex? instance;
     private Mutex? configurationInstance;
+    private WorkspaceActivation? dataActivation;
+    private WorkspaceActivation? configurationActivation;
+    private string activationPath = "";
     private DataDirectoryStore? dataLocation;
     private LocalLogger? logger;
     private ChatGptAiProvider? chatGpt;
+    private DeepSeekAiProvider? deepSeek;
+    private AiKeyStore? geminiKeys;
     private readonly ForegroundWindowContextProvider foreground = new();
     private readonly WindowsSelectionCapture selectionCapture = new();
     private readonly GdiScreenCaptureService screenCapture = new();
@@ -63,14 +67,18 @@ public partial class App : Application
             var migrationWarning = ResolveDataDirectory(e.Args);
             if (instance is null)
             {
-                Localizer.SetLanguage(null);
-                MessageBox.Show(Localizer.Text("Main.AlreadyOpen"), "LECTOR");
+                await WorkspaceActivation.RequestAsync(activationPath);
                 Shutdown();
                 return;
             }
+            dataActivation = new WorkspaceActivation(dataDirectory, ActivateWorkspace);
+            if (dataLocation is not null)
+                configurationActivation = new WorkspaceActivation(dataLocation.ConfigurationPath, ActivateWorkspace);
 
             logger = new LocalLogger(Path.Combine(dataDirectory, "Logs"));
             chatGpt = new ChatGptAiProvider(dataDirectory);
+            deepSeek = new DeepSeekAiProvider(dataDirectory);
+            geminiKeys = new AiKeyStore(dataDirectory, GeminiCliAiProvider.CredentialFileName, "GEMINI_API_KEY");
             settingsStore = new SettingsStore(dataDirectory);
             var settings = ReadSettings();
             Localizer.SetLanguage(settings.InterfaceLanguage);
@@ -78,7 +86,7 @@ public partial class App : Application
             Resources["ChatContentFontSize"] = (double)settings.ChatFontSize;
             Resources.MergedDictionaries.Add(Localizer.Load("ChatStyles"));
             conversations = new ConversationManager(new SqliteConversationRepository(dataDirectory), chatGpt,
-                ReadSettings, error => Log(11, error));
+                ReadSettings, error => Log(11, error)) { SelectAiService = ResolveAiService };
             sentenceStudios = new SentenceStudioSessions(dataDirectory);
             workspace = new MainWindow(conversations, settingsStore, settings.CompactConversationCards, sentenceStudios);
             windows = new WindowManager(conversations, dataDirectory, sentenceStudios, showHome =>
@@ -138,6 +146,9 @@ public partial class App : Application
         trayMenu?.Dispose();
         trayIcon?.Dispose();
         chatGpt?.Dispose();
+        deepSeek?.Dispose();
+        dataActivation?.Dispose();
+        configurationActivation?.Dispose();
         ReleaseInstance(instance);
         ReleaseInstance(configurationInstance);
         base.OnExit(e);
@@ -156,11 +167,7 @@ public partial class App : Application
         using var icon = new Drawing.Icon(resource);
         trayIcon = (Drawing.Icon)icon.Clone();
         trayMenu = new TrayContextMenu(
-            () => Dispatcher.InvokeAsync(() =>
-            {
-                trayMenu!.Dismiss();
-                ShowWorkspace();
-            }, DispatcherPriority.Input),
+            () => Dispatcher.InvokeAsync(ActivateWorkspace, DispatcherPriority.Input),
             () => conversations!.Recent.Select(row =>
                 (row.Title, (Action)(() => Dispatcher.InvokeAsync(() => OpenTrayChatAsync(row.Id))))),
             ReadTraySyntaxAsync,
@@ -320,11 +327,22 @@ public partial class App : Application
             ShowWorkspace();
             dialogActive = true;
             var languages = await Task.Run(() => ocrProvider.GetLanguages());
-            new SettingsWindow(dataDirectory, settingsStore!, ReadSettings(), languages, ShortcutWarning(),
-                chatGpt!,
+            var before = ReadSettings();
+            var settingsWindow = new SettingsWindow(dataDirectory, settingsStore!, before, languages, ShortcutWarning(),
+                chatGpt!, deepSeek!, geminiKeys!,
                 () => conversations!.RefreshConnectionAsync(accountChanged: true), ShortcutWarning, dataLocation)
-            { Owner = workspace }.ShowDialog();
-            Resources["ChatContentFontSize"] = (double)ReadSettings().ChatFontSize;
+            { Owner = workspace };
+            settingsWindow.ShowDialog();
+            var after = ReadSettings();
+            Resources["ChatContentFontSize"] = (double)after.ChatFontSize;
+            var changed = before.Service != after.Service || (after.Service switch
+            {
+                AiService.GeminiCli => settingsWindow.GeminiCredentialChanged || before.GeminiPath != after.GeminiPath,
+                AiService.DeepSeek => settingsWindow.DeepSeekCredentialChanged,
+                AiService.AntigravityCli => before.AntigravityPath != after.AntigravityPath,
+                _ => false
+            });
+            await conversations!.RefreshConnectionAsync(changed);
         }
         catch (Exception error)
         {
@@ -333,6 +351,14 @@ public partial class App : Application
         }
         finally { dialogActive = false; workspace!.RestoreNavigation(); }
     }
+
+    private IAiProvider ResolveAiService(LectorSettings settings) => settings.Service switch
+    {
+        AiService.GeminiCli => new GeminiCliAiProvider(geminiKeys!, settings.GeminiPath),
+        AiService.DeepSeek => deepSeek!,
+        AiService.AntigravityCli => new AntigravityCliAiProvider(settings.AntigravityPath),
+        _ => chatGpt!
+    };
 
     private LectorSettings ReadSettings()
     {
@@ -346,7 +372,7 @@ public partial class App : Application
 
     private bool ShowWorkspace()
     {
-        if (exiting || captureActive || dialogActive)
+        if (workspace is null || exiting || captureActive || dialogActive)
             return false;
 
         windows?.HideFloating();
@@ -355,6 +381,12 @@ public partial class App : Application
             workspace.WindowState = WindowState.Normal;
         workspace.Activate();
         return true;
+    }
+
+    private void ActivateWorkspace()
+    {
+        trayMenu?.Dismiss();
+        ShowWorkspace();
     }
 
     private void OpenFloating(bool fromWorkspace, bool activate = true)
@@ -673,6 +705,7 @@ public partial class App : Application
         if (args is ["--data-dir", var folder] && Path.IsPathFullyQualified(folder))
         {
             dataDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            activationPath = dataDirectory;
             instance = TryAcquireInstance(dataDirectory);
             return null;
         }
@@ -682,12 +715,14 @@ public partial class App : Application
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         dataLocation = new DataDirectoryStore(Path.Combine(localAppData, "LECTOR"),
             Path.Combine(localAppData, "LECTOR-data-location.json"));
+        activationPath = dataLocation.ConfigurationPath;
         configurationInstance = TryAcquireInstance(dataLocation.ConfigurationPath);
         if (configurationInstance is null)
             return null;
 
         var location = dataLocation.Read();
         dataDirectory = location.ActiveDirectory;
+        activationPath = dataDirectory;
         instance = TryAcquireInstance(dataDirectory);
         if (instance is null)
             return null;
@@ -723,7 +758,7 @@ public partial class App : Application
 
     private static Mutex? TryAcquireInstance(string path)
     {
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToUpperInvariant())));
+        var key = WorkspaceActivation.Key(path);
         var mutex = new Mutex(false, $@"Local\LECTOR.{key}");
         try
         {

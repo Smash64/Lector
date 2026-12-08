@@ -42,28 +42,11 @@
             <Setter Property="Height" Value="32"/>
         </Style>
         <DataTemplate x:Key="ArchiveRecord">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <Button x:Name="OpenArchiveEntryButton" Padding="8,7" MinHeight="0" Margin="0"
-                        HorizontalContentAlignment="Left" Background="Transparent" BorderBrush="Transparent"
-                        AutomationProperties.Name="{Binding Preview}" ToolTip="{Binding Preview}" Click="OpenEntry_Click">
-                    <StackPanel>
-                        <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Preview}"/>
-                        <TextBlock Margin="0,3,0,0" FontSize="11" Foreground="{DynamicResource Muted}">
-                            <Run Text="{Binding UpdatedAt, Mode=OneWay, StringFormat={}{0:g}}"/><Run Text="{Binding CategoryNote, Mode=OneWay}"/>
-                        </TextBlock>
-                    </StackPanel>
-                </Button>
-                <Button x:Name="ClassifyArchiveEntryButton" Grid.Column="1" Style="{StaticResource ArchiveIcon}"
-                        Click="ClassifyEntry_Click" VerticalAlignment="Center" Margin="2,0,4,0"
-                        ToolTip="{DynamicResource Studio.ArchiveClassify}" AutomationProperties.Name="{DynamicResource Studio.ArchiveClassify}">
-                    <Path Style="{StaticResource LineIcon}" Width="16" Height="16"
-                          Data="M3,7 L9,7 11,9 21,9 21,20 3,20 Z M3,7 L3,5 10,5 12,7 20,7 20,9"/>
-                </Button>
-            </Grid>
+            <Button x:Name="OpenArchiveEntryButton" Padding="8,7" MinHeight="0" Margin="0"
+                    HorizontalContentAlignment="Stretch" Background="Transparent" BorderBrush="Transparent"
+                    AutomationProperties.Name="{Binding Preview}" ToolTip="{Binding Preview}" Click="OpenEntry_Click">
+                <TextBlock FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="{Binding Preview}"/>
+            </Button>
         </DataTemplate>
         <DataTemplate x:Key="ArchiveCandidate">
             <Grid Margin="7,6">
@@ -73,12 +56,8 @@
                 </Grid.ColumnDefinitions>
                 <CheckBox IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=OneWay}"
                           IsHitTestVisible="False" Focusable="False" VerticalAlignment="Center"/>
-                <StackPanel Grid.Column="1">
-                    <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Preview}"/>
-                    <TextBlock Margin="0,3,0,0" FontSize="11" Foreground="{DynamicResource Muted}">
-                        <Run Text="{Binding UpdatedAt, Mode=OneWay, StringFormat={}{0:g}}"/><Run Text="{Binding CategoryNote, Mode=OneWay}"/>
-                    </TextBlock>
-                </StackPanel>
+                <TextBlock Grid.Column="1" FontWeight="SemiBold" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Text="{Binding Preview}"/>
             </Grid>
         </DataTemplate>
     </UserControl.Resources>
@@ -138,7 +117,7 @@
                     </ListBox>
                 </DockPanel>
                 <DockPanel x:Name="ArchiveContents" Grid.Column="2">
-                    <Grid DockPanel.Dock="Top" Margin="4,0,0,7">
+                    <Grid x:Name="ArchiveHeader" DockPanel.Dock="Top" Margin="4,0,0,7">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
@@ -161,9 +140,30 @@
                             <Button x:Name="ArchiveAddButton" Style="{DynamicResource Primary}" Margin="4,0,0,0"
                                     Padding="8,5" Click="AddEntries_Click" Visibility="Collapsed"
                                     Content="{DynamicResource Studio.ArchiveAdd}"/>
+                            <Button x:Name="ArchiveSelectButton" Click="SelectRecords_Click"
+                                    Content="{DynamicResource Studio.ArchiveSelect}" Margin="4,0,0,0"/>
+                            <WrapPanel x:Name="ArchiveRecordActions" Visibility="Collapsed"
+                                       MaxWidth="{Binding ActualWidth, ElementName=ArchiveHeader}">
+                                <Button x:Name="ArchiveCancelSelectingButton" Click="CancelSelection_Click"
+                                        Content="{DynamicResource Studio.ArchiveCancel}"/>
+                                <Button x:Name="ArchiveSelectAllButton" Click="SelectAll_Click"
+                                        Content="{DynamicResource Studio.ArchiveSelectAll}"/>
+                                <Button x:Name="ArchiveClassifySelectedButton" Click="ClassifySelected_Click"
+                                        Content="{DynamicResource Studio.ArchiveClassify}" IsEnabled="False"/>
+                                <Button x:Name="ArchiveDeleteSelectedButton" Style="{DynamicResource Danger}" Click="DeleteSelected_Click"
+                                        Content="{DynamicResource Studio.ArchiveDeleteEntries}" Margin="0" IsEnabled="False"/>
+                            </WrapPanel>
                         </StackPanel>
                     </Grid>
-                    <Grid DockPanel.Dock="Top" Margin="0,2,0,7">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,2,0,7">
+                        <ComboBox x:Name="ArchiveChatFilter" DockPanel.Dock="Right" SelectionChanged="ChatFilter_Changed"
+                                  Margin="6,0,0,0" MinWidth="90" SelectedIndex="0" Visibility="Collapsed"
+                                  AutomationProperties.Name="{DynamicResource Chat.Filter}">
+                            <ComboBoxItem Content="{DynamicResource Chat.All}"/>
+                            <ComboBoxItem Content="{DynamicResource Chat.Active}"/>
+                            <ComboBoxItem Content="{DynamicResource Chat.Archived}"/>
+                        </ComboBox>
+                        <Grid>
                         <TextBox x:Name="ArchiveSearch" TextChanged="Search_Changed" Padding="9,5"
                                  AutomationProperties.Name="{DynamicResource Studio.ArchiveFilter}"/>
                         <TextBlock Text="{DynamicResource Studio.ArchiveFilter}" VerticalAlignment="Center" Margin="10,0,8,0"
@@ -179,12 +179,13 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                    </Grid>
+                        </Grid>
+                    </DockPanel>
                     <TextBlock x:Name="ArchiveNotice" DockPanel.Dock="Top" Margin="3,0,1,6" TextWrapping="Wrap"
                                Foreground="{DynamicResource Muted}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
                     <StackPanel x:Name="ArchiveSelectionControls" DockPanel.Dock="Bottom" HorizontalAlignment="Right"
                                 Orientation="Horizontal" Margin="0,8,0,0" Visibility="Collapsed">
-                        <Button x:Name="ArchiveCancelAddingButton" Click="CancelAdding_Click"
+                        <Button x:Name="ArchiveCancelAddingButton" Click="CancelSelection_Click"
                                 Content="{DynamicResource Studio.ArchiveCancel}"/>
                         <Button x:Name="ArchiveAddSelectedButton" Style="{DynamicResource Primary}" Click="AddSelected_Click"
                                 Content="{DynamicResource Studio.ArchiveAddSelected}" IsEnabled="False"/>
@@ -205,10 +206,10 @@
                     <ListBox x:Name="ArchiveCategoryChoices" BorderThickness="0" Padding="0" Background="Transparent"
                              ItemContainerStyle="{StaticResource ArchiveFolderItem}" MaxHeight="238"
                              HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             AutomationProperties.Name="{DynamicResource Studio.ArchiveClassify}">
+                             AutomationProperties.Name="{DynamicResource Studio.ArchiveCategories}">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Button x:Name="ChooseArchiveCategoryButton" Click="ChooseEntryCategory_Click" HorizontalContentAlignment="Left"
+                                <Button x:Name="ChooseArchiveCategoryButton" Click="ChooseCategory_Click" HorizontalContentAlignment="Stretch"
                                         Background="Transparent" BorderBrush="Transparent" Padding="3" MinHeight="0" Margin="0"
                                         AutomationProperties.Name="{Binding Name}">
                                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>

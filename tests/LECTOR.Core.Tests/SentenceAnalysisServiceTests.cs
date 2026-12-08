@@ -219,7 +219,7 @@ public sealed class SentenceAnalysisServiceTests
     [Theory]
     [InlineData('’')]
     [InlineData('\'')]
-    public async Task WholeAnalysisJoinsAnAttachedCliticAndKeepsAnIndependentShortSubject(char apostrophe)
+    public async Task WholeAnalysisJoinsAnAttachedCliticAndFoldsAnIsolatedSubjectIntoItsClause(char apostrophe)
     {
         var source = $"C{apostrophe}étaient les chambres, et je lis.";
         var comma = source.IndexOf(',');
@@ -247,10 +247,109 @@ public sealed class SentenceAnalysisServiceTests
         Assert.Equal(source[..comma], predicate.Text);
         Assert.Equal(new TextSpan(0, comma), predicate.Span);
         Assert.Equal(["4"], Assert.Single(analysis.Nodes, node => node.Id == "2").ChildIds);
-        Assert.Equal("je", Assert.Single(analysis.Nodes, node => node.Id == "6").Text);
+        Assert.DoesNotContain(analysis.Nodes, node => node.Id == "6");
+        var clause = Assert.Single(analysis.Nodes, node => node.Id == "5");
+        Assert.Equal("et je lis.", clause.Text);
+        Assert.Empty(clause.ChildIds);
         Assert.Equal(source, Assert.Single(analysis.Segments).Text);
         using var input = JsonDocument.Parse(provider.Request!.Text);
         Assert.Equal(source, input.RootElement.GetProperty("source").GetString());
+    }
+
+    [Fact]
+    public void CoordinatedMainClausesShareAnEmptyJunctionAndKeepTheirOwnAttachments()
+    {
+        const string source = "J’avais oublié cet événement pendant mon sommeil, j’en retrouvais le souvenir aussitôt que j’avais réussi à m’éveiller pour échapper aux mains de mon grand-oncle, mais par mesure de précaution j’entourais complètement ma tête de mon oreiller avant de retourner dans le monde des rêves.";
+        const string reply = """
+            @fr
+            0 S||
+            1 M|第一主干|J’avais oublié cet événement pendant mon sommeil
+            1 C|第二主干|j’en retrouvais le souvenir
+            2 R|时间从句|aussitôt que j’avais réussi à m’éveiller
+            3 P|目的|pour échapper aux mains de mon grand-oncle
+            1 C|转折主干|mais par mesure de précaution j’entourais complètement ma tête de mon oreiller
+            2 R|时间补语|avant de retourner dans le monde des rêves
+            @end
+            """;
+        var result = LegacyAnalysisAdapter.Convert(source, reply);
+        Assert.Empty(result.Issues);
+        var root = Assert.Single(result.Analysis.Nodes, node => node.ParentId is null);
+        Assert.True(root.IsJunction);
+        Assert.Null(root.Head);
+        Assert.Equal(["2", "3", "6"], root.ChildIds);
+        Assert.Equal("3", result.Analysis.Nodes.Single(node => node.Id == "4").ParentId);
+        Assert.Equal("6", result.Analysis.Nodes.Single(node => node.Id == "7").ParentId);
+        var seen = new List<SentenceSpinePreview>();
+        new SentenceOutlineReader.PreviewReader(source, new InlineProgress(seen.Add)).Append(reply);
+        Assert.StartsWith("J’avais oublié", seen[0].Head);
+    }
+
+    [Fact]
+    public void NeighboringSimpleModifiersBecomeOneSourceAlignedCard()
+    {
+        const string source = "Elle avance avec prudence, en souriant, quand le garde détourne le regard.";
+        const string reply = """
+            @fr
+            0 S|主干|Elle avance
+            1 D|方式|avec prudence
+            =||小心地
+            1 V|副动词|en souriant
+            =||微笑着
+            1 R|时间|quand le garde détourne le regard
+            @end
+            """;
+        var result = LegacyAnalysisAdapter.Convert(source, reply);
+        Assert.Empty(result.Issues);
+        var grouped = SentenceAnalysisBalance.Prepare(result.Analysis);
+        var card = Assert.Single(grouped.Nodes, node => node.IsModifierGroup);
+        Assert.Equal("avec prudence, en souriant", card.Text);
+        Assert.Equal("小心地 · 微笑着", card.Translation);
+        Assert.Equal(["2", "4"], grouped.Nodes[0].ChildIds);
+        Assert.Same(grouped, SentenceAnalysisBalance.Prepare(grouped));
+        Assert.Empty(SentenceAnalysisValidator.Validate(grouped).Issues);
+    }
+
+    [Fact]
+    public async Task SimpleCardLeavesStayInTheGoverningTextButParallelLongAttachmentsStaySeparate()
+    {
+        const string source =
+            "En souriant, elle évoquait avec tendresse les voix qui lui parlaient chaque soir devant la fenêtre, " +
+            "les lumières que sa grand-mère allumait avant son retour, et les ombres qui s’allongeaient alors sur le mur.";
+        const string response = """
+            @fr
+            0 S|主干|En souriant … elle évoquait … les voix
+            =||微笑着，她……回想起那些声音
+            1 V|副动词|En souriant
+            =||微笑着
+            1 N|主语|elle
+            1 D|方式修饰|avec tendresse
+            =||温柔地
+            1 N|声音|voix
+            2 R|qui -> voix|qui lui parlaient chaque soir devant la fenêtre
+            1 N|灯光|lumières
+            2 R|que -> lumières|que sa grand-mère allumait avant son retour
+            1 N|影子|ombres
+            2 R|qui -> ombres|qui s’allongeaient alors sur le mur
+            @end
+            """;
+        var baseline = LegacyAnalysisAdapter.Convert(source, response);
+        Assert.Empty(baseline.Issues);
+        var prepared = SentenceAnalysisBalance.Prepare(baseline.Analysis);
+        Assert.Equal(["1", "5", "6", "7", "8", "9", "10"], prepared.Nodes.Select(node => node.Id));
+        var root = prepared.Nodes[0];
+        Assert.Equal(source, root.Text);
+        Assert.Null(root.Head);
+        Assert.Equal(["5", "7", "9"], root.ChildIds);
+        Assert.Contains("温柔地", root.Translation);
+        Assert.Equal("voix", prepared.Nodes[1].Head);
+        Assert.Equal(["6"], prepared.Nodes[1].ChildIds);
+        Assert.Same(prepared, SentenceAnalysisBalance.Prepare(prepared));
+
+        var provider = new PausedProvider(response);
+        provider.Release.SetResult("");
+        var result = Assert.IsType<SentenceAnalysisResult>(await new SentenceAnalysisService(provider)
+            .AnalyzeAsync(source, "zh-Hans", "zh-Hans", null, null));
+        Assert.Equal(prepared.Nodes.Select(node => node.Id), result.Result.Analysis.Nodes.Select(node => node.Id));
     }
 
     [Fact]
@@ -290,8 +389,9 @@ public sealed class SentenceAnalysisServiceTests
         var expected = LegacyAnalysisAdapter.Convert(source, verbose);
         var result = Assert.IsType<SentenceAnalysisResult>(await service.AnalyzeAsync(source, null, null, null, null));
         Assert.Empty(result.Result.Issues);
-        Assert.Equal(103, result.Result.Analysis.Nodes.Count);
-        Assert.Equal(expected.Analysis.Nodes.Select(NodeStructure), result.Result.Analysis.Nodes.Select(NodeStructure));
+        var balanced = SentenceAnalysisBalance.Prepare(expected.Analysis);
+        Assert.True(result.Result.Analysis.Nodes.Count < 103);
+        Assert.Equal(balanced.Nodes.Select(NodeStructure), result.Result.Analysis.Nodes.Select(NodeStructure));
         Assert.Equal(expected.Analysis.Segments.Select(segment => (segment.Id, segment.Span, segment.SegmentType)),
             result.Result.Analysis.Segments.Select(segment => (segment.Id, segment.Span, segment.SegmentType)));
         Assert.Equal(expected.Analysis.Language, result.Result.Analysis.Language);
@@ -408,11 +508,45 @@ public sealed class SentenceAnalysisServiceTests
         foreach (var ch in "```text\r\n@fr\r\n0 S|主干|Ces sons")
             reader.Append(ch.ToString());
         Assert.Empty(seen);
-        reader.Append("\r\n1 R|修饰 sons|qui … nous enchantent\n");
+        reader.Append("\r\n=|声音带来喜悦|这些声音……\r\n1 R|修饰 sons|qui … nous enchantent\n");
         Assert.Equal(new("主干", "Ces sons"), Assert.Single(seen));
         reader.Append("2 I|插入比较|comme des oiseaux\n3 R|修饰 oiseaux|qui volent\n@end\n");
         Assert.Equal(new("主干", "Ces sons", "修饰 sons", "qui … nous enchantent"), seen[1]);
         Assert.Equal(2, seen.Count);
+    }
+
+    [Fact]
+    public async Task RichCardDetailsKeepSourceAnchorsAndLimitLongChineseLabels()
+    {
+        var source = "Ces chambres où nous dormions restent fraîches, " + new string('a', 465);
+        const string response = """
+            @fr
+            0 S|一二三四五六七八九十一二三四五六七|Ces chambres … restent fraîches
+            =|旧房间一直凉爽|这些房间……一直很凉爽。
+            1 R|où -> chambres|où nous dormions
+            =|在那里睡觉|我们在那里睡觉
+            =|malformed detail
+            @end
+            """;
+        var provider = new PausedProvider(response);
+        provider.Release.SetResult("");
+        var result = Assert.IsType<SentenceAnalysisResult>(await new SentenceAnalysisService(provider)
+            .AnalyzeAsync(source, "zh-Hans", "zh-Hans", null, null));
+        Assert.Empty(result.Result.Issues);
+        Assert.Collection(result.Result.Analysis.Nodes,
+            node =>
+            {
+                Assert.Equal("一二三四五六七八九十一二三四五…", node.Label);
+                Assert.Equal("旧房间一直凉爽", node.Summary);
+                Assert.Equal("这些房间……一直很凉爽。", node.Translation);
+            },
+            node =>
+            {
+                Assert.Equal("où -> chambres", node.Label);
+                Assert.Equal("在那里睡觉", node.Summary);
+                Assert.Equal("我们在那里睡觉", node.Translation);
+                Assert.Equal("où nous dormions", node.Text);
+            });
     }
 
     [Theory]
@@ -526,15 +660,16 @@ public sealed class SentenceAnalysisServiceTests
     [Fact]
     public async Task ACompactPassageCannotCommitAPartialTreeWithALostAttachment()
     {
-        var source = "Je lis le livre " + new string('a', 810) + " chaque soir.";
+        const string verifiedAttachment = "chaque soir après le dîner";
+        var source = "Je lis le livre " + new string('a', 810) + " " + verifiedAttachment + ".";
         const string first = "@fr\n0 S|主干|Je lis\n1 N|宾语|le livre\n1 D|时间|un matin inventé\n@end";
-        var provider = new PausedProvider(first) { FullQuoteResponse = first.Replace("un matin inventé", "chaque soir") };
+        var provider = new PausedProvider(first) { FullQuoteResponse = first.Replace("un matin inventé", verifiedAttachment) };
         provider.Release.TrySetResult("");
         var result = await new SentenceAnalysisService(provider).AnalyzeAsync(source, "zh-Hans", null, null, null);
         Assert.Equal(2, provider.Streams);
         Assert.NotNull(result);
         Assert.Empty(result.Result.Issues);
-        Assert.Equal("chaque soir", result.Result.Analysis.Nodes[2].Head);
+        Assert.Equal(verifiedAttachment, result.Result.Analysis.Nodes[2].Head);
     }
 
     [Theory]

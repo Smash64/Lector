@@ -27,6 +27,8 @@ internal sealed class TrayContextMenu : Forms.ContextMenuStrip
     private Forms.ToolStripDropDownMenu? moreMenu;
     private Forms.ToolStripSeparator? commandsSeparator;
     private int chatCount;
+    private bool attachedToTray;
+    private Drawing.Point? trayAnchor;
 
     internal TrayContextMenu(Action openWorkspace, Func<IEnumerable<(string Title, Action Open)>> readChats,
         Func<CancellationToken, Task<IReadOnlyList<(string Title, Action Open)>>> readSyntax,
@@ -51,6 +53,7 @@ internal sealed class TrayContextMenu : Forms.ContextMenuStrip
     {
         icon.ContextMenuStrip = this;
         icon.MouseClick += ActivateFromIcon;
+        attachedToTray = true;
     }
 
     private void ActivateFromIcon(object? sender, Forms.MouseEventArgs args)
@@ -72,6 +75,8 @@ internal sealed class TrayContextMenu : Forms.ContextMenuStrip
 
     protected override void OnOpening(CancelEventArgs args)
     {
+        if (attachedToTray)
+            trayAnchor = Forms.Cursor.Position;
         var palette = ((MenuRenderer)Renderer).ReadPalette();
         SuspendLayout();
         try
@@ -118,6 +123,8 @@ internal sealed class TrayContextMenu : Forms.ContextMenuStrip
 
     protected override async void OnOpened(EventArgs args)
     {
+        if (trayAnchor is { } anchor)
+            Location = AtAnchor(anchor, Size);
         base.OnOpened(args);
         using var request = new CancellationTokenSource();
         loadingSyntax?.Cancel();
@@ -161,7 +168,30 @@ internal sealed class TrayContextMenu : Forms.ContextMenuStrip
     protected override void OnClosed(Forms.ToolStripDropDownClosedEventArgs args)
     {
         loadingSyntax?.Cancel();
+        trayAnchor = null;
         base.OnClosed(args);
+    }
+
+    protected override void SetBoundsCore(int x, int y, int width, int height, Forms.BoundsSpecified specified)
+    {
+        if (trayAnchor is { } anchor)
+        {
+            var position = AtAnchor(anchor, new Drawing.Size(width, height));
+            x = position.X;
+            y = position.Y;
+            specified |= Forms.BoundsSpecified.Location;
+        }
+        base.SetBoundsCore(x, y, width, height, specified);
+    }
+
+    private static Drawing.Point AtAnchor(Drawing.Point anchor, Drawing.Size size)
+    {
+        var area = Forms.Screen.FromPoint(anchor).WorkingArea;
+        var x = anchor.X - size.Width;
+        var y = anchor.Y - size.Height;
+        return new Drawing.Point(
+            Math.Clamp(x, area.Left, Math.Max(area.Left, area.Right - size.Width)),
+            Math.Clamp(y, area.Top, Math.Max(area.Top, area.Bottom - size.Height)));
     }
 
     private void UpdateSyntaxGroups(string? message = null)

@@ -13,7 +13,7 @@ internal static partial class Probe
         var target = Directory.CreateDirectory(Path.Combine(scratch.FullName, "migrated")).FullName;
         var assembly = typeof(App).Assembly;
         var historyType = assembly.GetType("Lector.App.SentenceStudio.SentenceStudioHistory", true)!;
-        var entryType = historyType.GetNestedType("Entry", BindingFlags.NonPublic)!;
+        var entryType = assembly.GetType("Lector.App.ArchiveEntry", true)!;
         var history = Activator.CreateInstance(historyType, [profile])!;
         try
         {
@@ -96,7 +96,7 @@ internal static partial class Probe
 
         async Task<object?> Invoke(string method, params object?[] arguments)
         {
-            var task = (Task)historyType.GetMethod(method, Hidden)!.Invoke(history, arguments)!;
+            var task = (Task)historyType.GetMethod(method, Hidden | BindingFlags.Public)!.Invoke(history, arguments)!;
             await task;
             return task.GetType().GetProperty("Result")?.GetValue(task);
         }

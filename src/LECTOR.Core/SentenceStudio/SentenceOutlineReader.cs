@@ -7,10 +7,26 @@ namespace Lector.Core.SentenceStudio;
 /// <summary>Aligns an ordered reading outline to the source. Only the linguistic decisions come from the model.</summary>
 internal sealed partial class SentenceOutlineReader
 {
+    private const string DetailsPrefix = "=|";
     private readonly record struct Anchor(string Text, bool RestoreGap);
-    private sealed record Row(string Id, SyntaxNodeType Type, string Label, Anchor[] Pieces)
+    private sealed record Row(string Id, SyntaxNodeType Type, string Label, Anchor[] Pieces, bool IsModifierGroup)
     {
         internal List<Row> Children { get; } = [];
+        internal string? Summary { get; private set; }
+        internal string? Translation { get; private set; }
+        internal bool IsJunction => Label.Length == 0 && Pieces.Length == 0 &&
+            Children.Count >= 2 && Children.All(child => child.Type is SyntaxNodeType.MainClause or SyntaxNodeType.CoordinateClause);
+
+        internal void SetDetails(ReadOnlySpan<char> values)
+        {
+            var separator = values.IndexOf('|');
+            if (separator < 0 || Summary is not null || Translation is not null)
+                return;
+            var summary = values[..separator].Trim();
+            var translation = values[(separator + 1)..].Trim();
+            if (!summary.IsEmpty) Summary = summary.ToString();
+            if (!translation.IsEmpty) Translation = translation.ToString();
+        }
     }
 
     private readonly record struct Match(int Start, int End, string? Head, int[]? Positions = null)
@@ -98,6 +114,11 @@ internal sealed partial class SentenceOutlineReader
                 complete = true;
                 continue;
             }
+            if (!complete && line.StartsWith(DetailsPrefix, StringComparison.Ordinal))
+            {
+                if (stack.Count > 0) stack[^1].SetDetails(line[DetailsPrefix.Length..]);
+                continue;
+            }
             if (complete || count >= SentenceAnalysisValidator.MaximumItemsPerLayer ||
                 !TryReadRow(line, count + 1, stack.Count, out var depth, out var row, compactQuotes))
             {
@@ -136,21 +157,23 @@ internal sealed partial class SentenceOutlineReader
             !int.TryParse(line[..space], NumberStyles.None, CultureInfo.InvariantCulture, out depth) || depth > maxDepth || depth > 48)
             return false;
         second += first + 1;
-        var type = line[(space + 1)..first].Trim() switch
+        var code = line[(space + 1)..first].Trim();
+        var type = code switch
         {
             "S" => SyntaxNodeType.Sentence, "M" => SyntaxNodeType.MainClause,
             "R" => SyntaxNodeType.SubordinateClause, "C" => SyntaxNodeType.CoordinateClause,
             "N" => SyntaxNodeType.NounPhrase, "V" => SyntaxNodeType.VerbPhrase,
             "A" => SyntaxNodeType.Apposition, "I" => SyntaxNodeType.Parenthetical,
-            "D" => SyntaxNodeType.Modifier, "P" => SyntaxNodeType.Complement, _ => SyntaxNodeType.Other
+            "D" or "G" => SyntaxNodeType.Modifier, "P" => SyntaxNodeType.Complement, _ => SyntaxNodeType.Other
         };
         var label = line[(first + 1)..second].Trim().ToString();
         var head = line[(second + 1)..].Trim().ToString();
-        row = CreateRow(number, depth, type, label, head, compact);
+        row = CreateRow(number, depth, type, label, head, compact, modifierGroup: depth > 0 && code.SequenceEqual("G"));
         return true;
     }
 
-    private static Row CreateRow(int number, int depth, SyntaxNodeType type, string label, string head, bool compact)
+    private static Row CreateRow(int number, int depth, SyntaxNodeType type, string label, string head, bool compact,
+        bool modifierGroup = false)
     {
         var display = head.Replace("[…]", "…", StringComparison.Ordinal).Replace("[...]", "…", StringComparison.Ordinal)
             .Replace("...", "…", StringComparison.Ordinal);
@@ -173,7 +196,8 @@ internal sealed partial class SentenceOutlineReader
             else
                 anchors.Add(new(Normalize(fragment), RestoreGap: false));
         }
-        return new(number.ToString(CultureInfo.InvariantCulture), depth == 0 ? SyntaxNodeType.Sentence : type, label, anchors.ToArray());
+        return new(number.ToString(CultureInfo.InvariantCulture), depth == 0 ? SyntaxNodeType.Sentence : type,
+            label, anchors.ToArray(), modifierGroup);
     }
 
     private static void AddRow(List<Row> roots, List<Row> stack, int depth, Row row)
@@ -189,6 +213,9 @@ internal sealed partial class SentenceOutlineReader
         var reader = new SentenceOutlineReader(source, issues);
         reader.AlignSiblings(roots, null, 0, reader.searchable.Length);
         if (reader.nodes.Count == 1 && count > 1)
+            issues.Add("outline:no-structure");
+        if (reader.nodes.FirstOrDefault() is { IsJunction: true } junction &&
+            reader.nodes.Count(node => node.ParentId == junction.Id) < 2)
             issues.Add("outline:no-structure");
         return reader.nodes;
     }
@@ -228,6 +255,9 @@ internal sealed partial class SentenceOutlineReader
             var match = earliest[i];
             var row = rows[i];
             var previousEnd = lastOriginalEnd == 0 ? start : Array.BinarySearch(originalOffsets, lastOriginalEnd);
+            var junction = parentId is null && rows.Count == 1 && row.IsJunction;
+            if (junction)
+                match = new Match(start, start, null);
             if (match is null && previousEnd >= start && previousEnd < limit)
                 match = FindWithContext(row, previousEnd, limit);
             if (match is null)
@@ -249,8 +279,14 @@ internal sealed partial class SentenceOutlineReader
             }
             var firstOffset = originalOffsets[match.Value.Start];
             var index = nodes.Count;
+            var head = match.Value.Head;
+            var hasDetails = !SentenceAnalysisBalance.IsElisionPrefix(head.AsSpan());
             var node = new SyntaxNode(row.Id, default, row.Type)
-                { ParentId = parentId, Label = row.Label, Head = match.Value.Head };
+            {
+                ParentId = parentId, Label = row.Label, Head = head, IsJunction = junction, IsModifierGroup = row.IsModifierGroup,
+                Summary = hasDetails && !junction ? row.Summary : null,
+                Translation = hasDetails && !junction ? row.Translation : null
+            };
             nodes.Add(node);
             var lastOffset = originalOffsets[match.Value.End];
             if (row.Children.Count > 0)

@@ -11,6 +11,8 @@ internal sealed class DataDirectoryStore(string defaultDirectory, string configu
     [
         "lector.db", "lector.db-wal", "conversations.db", "conversations.db-wal",
         "settings.json", "floating-window.json", "chatgpt-profile.dpapi",
+        Lector.Infrastructure.ModelServices.GeminiCliAiProvider.CredentialFileName,
+        Lector.Infrastructure.ModelServices.DeepSeekAiProvider.CredentialFileName,
         SentenceStudio.SentenceStudioExportDefaults.FileName
     ];
 

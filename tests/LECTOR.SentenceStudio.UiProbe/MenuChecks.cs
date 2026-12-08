@@ -21,7 +21,7 @@ internal static partial class Probe
         cardMenu.Measure(new Size(500, 500));
         cardMenu.ApplyTemplate();
         var frame = cardMenu.Template.FindName("MenuFrame", cardMenu) as Border;
-        Require(frame is { CornerRadius.TopLeft: >= 10 } && cardMenu.Items.OfType<MenuItem>().Count() == 5 &&
+        Require(frame is { CornerRadius.TopLeft: >= 10 } && cardMenu.Items.OfType<MenuItem>().Count() == 3 &&
             cardMenu.Items.OfType<MenuItem>().Count(item => item.IsCheckable) == 2,
             "Conversation shortcuts lost their rounded menu or existing display choices.");
         var rename = cardMenu.Items.OfType<MenuItem>().First();
@@ -135,9 +135,20 @@ internal static partial class Probe
         Require(handle != 0, "The test NotifyIcon did not create its message window.");
         window.ShowActivated = true; // Restore like the production window even after the earlier maximize checks.
         window.Hide();
+        var syntaxRows = pending.Task.Result;
+        pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        trayType.GetField("lastSyntax", Hidden)!.SetValue(tray, null);
         SendMenuMessage(handle, (uint)callback, 0, 0x0205); // Right-button release
         Require(activations == 0 && !window.IsVisible && IsPopupVisible(tray),
             "A right-click did not show only the tray menu.");
+        VerifyAnchor();
+        pending.SetResult(syntaxRows);
+        await Until(() => TrayRows(tray).Count(item => ItemName(item) == "Tray.Recent.syntax") == 3,
+            "The first native menu did not finish loading its recent records.");
+        VerifyAnchor();
+        trayType.GetMethod("Dismiss", Hidden)!.Invoke(tray, null);
+        SendMenuMessage(handle, (uint)callback, 0, 0x0205);
+        VerifyAnchor();
         more = TrayRows(tray).Single(item => ItemName(item) == "Tray.More");
         // WinForms' hover timer uses the physical cursor. Dispatch its item event without moving the desktop pointer.
         var itemType = forms.GetType("System.Windows.Forms.ToolStripItem", true)!;
@@ -155,6 +166,15 @@ internal static partial class Probe
         SendMenuMessage(handle, (uint)callback, 0, 0x0202);
         await Until(() => activations == 2 && window.IsVisible, "A single-click with no menu open did not restore the hidden window.");
         Console.WriteLine("Menus: native left and right clicks, hover preview, three categorized recents, compact width, screenshot, new draft, exit and theme passed.");
+
+        System.Drawing.Rectangle VerifyAnchor()
+        {
+            var bounds = (System.Drawing.Rectangle)trayType.GetProperty("Bounds")!.GetValue(tray)!;
+            var anchor = (System.Drawing.Point)trayType.GetField("trayAnchor", Hidden)!.GetValue(tray)!;
+            var expected = (System.Drawing.Point)trayType.GetMethod("AtAnchor", Static)!.Invoke(null, [anchor, bounds.Size])!;
+            Require(expected == bounds.Location, $"The tray position shifted while loading ({bounds.Location}, expected {expected}).");
+            return bounds;
+        }
     }
 
     private static object[] TrayRows(object menu) =>

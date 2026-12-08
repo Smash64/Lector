@@ -13,6 +13,7 @@ internal sealed partial class SentenceOutlineReader
         private readonly List<Row> roots = [];
         private readonly List<Row> stack = [];
         private readonly bool compact = !source.Contains(" ~ ", StringComparison.Ordinal);
+        private readonly bool longPassage = SentenceAnalysisService.IsLongSentence(source);
         private SentenceOutlineReader? aligner;
         private bool finished;
         private bool showedRoot;
@@ -39,7 +40,7 @@ internal sealed partial class SentenceOutlineReader
 
         private void ReadLine(ReadOnlySpan<char> line)
         {
-            if (line.IsEmpty) return;
+            if (line.IsEmpty || line.StartsWith(DetailsPrefix, StringComparison.Ordinal)) return;
             if (aligner is null)
             {
                 if (line.StartsWith("```")) return;
@@ -60,6 +61,11 @@ internal sealed partial class SentenceOutlineReader
             if (depth > 2) return;
 
             var root = roots[0];
+            if (root.Label.Length == 0 && root.Pieces.Length == 0)
+            {
+                if (root.Children.Count == 0) return;
+                root = root.Children[0];
+            }
             var end = aligner.searchable.Length;
             var main = aligner.FindWithContext(root, 0, end, verifyInterior: true);
             if (main?.Head is not { Length: > 0 } head) return;
@@ -76,16 +82,18 @@ internal sealed partial class SentenceOutlineReader
                 var branch = aligner.FindWithContext(first, main.Value.Start, end, verifyInterior: true);
                 if (branch?.Head is { Length: > 0 } phrase)
                 {
-                    progress.Report(new(root.Label, head, first.Label, phrase));
+                    progress.Report(new(Label(root), head, Label(first), phrase));
                     finished = true;
                     return;
                 }
             }
             if (!showedRoot)
             {
-                progress.Report(new(root.Label, head));
+                progress.Report(new(Label(root), head));
                 showedRoot = true;
             }
         }
+
+        private string Label(Row row) => longPassage ? SentenceAnalysisService.FitLongLabel(row.Label) : row.Label;
     }
 }

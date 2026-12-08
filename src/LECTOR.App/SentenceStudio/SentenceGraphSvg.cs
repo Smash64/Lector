@@ -16,6 +16,7 @@ internal static class SentenceGraphSvg
     private const string Outline = "#64748B";
     private const string HeadingInk = "#334155";
     private const string BodyInk = "#0F172A";
+    private const string AccentInk = "#397D68";
     private const double Padding = 10;
     private const double HeadingSize = 11;
     private const double BodySize = 14;
@@ -26,10 +27,11 @@ internal static class SentenceGraphSvg
     private const double BlockGap = 8;
     private const double Indentation = 15;
 
-    private sealed record TextRows(IReadOnlyList<string> Headings, IReadOnlyList<string> Body)
+    private sealed record TextRows(IReadOnlyList<string> Headings, IReadOnlyList<string> Summary, IReadOnlyList<string> Body)
     {
+        public double HeadingHeight => HeadingLine * (Headings.Count + Summary.Count);
         public double Gap => Headings.Count > 0 && Body.Count > 0 ? TextGap : 0;
-        public double Height => HeadingLine * Headings.Count + BodyLine * Body.Count + Gap;
+        public double Height => HeadingHeight + BodyLine * Body.Count + Gap;
     }
 
     internal static byte[] RenderTree(string source, IReadOnlyList<SyntaxNode> nodes)
@@ -52,32 +54,57 @@ internal static class SentenceGraphSvg
         return Render(new(new Size(BlockWidth, top - BlockGap), placed, []), rows);
     }
 
-    private sealed record ExportRow(SentenceGraphNode Node, TextRows Text, double Indent);
+    private sealed record ExportRow(SentenceGraphNode Node, TextRows Text, double Indent,
+        IReadOnlyList<(int Start, int End)> HeadingMarks, IReadOnlyList<(int Start, int End)> BodyMarks);
 
     private static IReadOnlyList<ExportRow> Prepare(string source, IReadOnlyList<SyntaxNode> nodes, bool blocks)
     {
         var excerpts = SentenceStructureExcerpts.CreateVisible(source, nodes);
+        var marks = SentenceCardNumbers.Locate(source, nodes, excerpts);
+        var numbers = SentenceCardNumbers.ChildNumbers(nodes);
         var family = new FontFamily(FontFamilies);
         var headingFont = new Typeface(family, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
         var bodyFont = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
         var rows = new List<ExportRow>(nodes.Count);
         foreach (var node in nodes)
         {
+            if (node.IsJunction)
+            {
+                rows.Add(new(new(node.Id, "", "", 12, 12, node.ParentId, IsJunction: true), new([], [], []), 10, [], []));
+                continue;
+            }
             var label = string.IsNullOrWhiteSpace(node.Label) ? Localizer.Text($"Studio.Node.{node.NodeType}") : node.Label;
             var excerpt = excerpts[node.Id];
             var indent = blocks ? Math.Min(node.Depth, 18) * Indentation : 0;
             var width = blocks ? BlockWidth - indent : Math.Clamp(150 + Math.Sqrt(excerpt.Length) * 10, 178, 320);
-            var text = new TextRows(Wrap(label, headingFont, HeadingSize, width - 2 * Padding),
-                Wrap(excerpt, bodyFont, BodySize, width - 2 * Padding));
+            var heading = Marked(label, numbers.TryGetValue(node.Id, out var number) ? [new(0, number)] : []);
+            var body = Marked(excerpt, marks.GetValueOrDefault(node.Id) ?? []);
+            var text = new TextRows(Wrap(heading.Text, headingFont, HeadingSize, width - 2 * Padding),
+                string.IsNullOrWhiteSpace(node.Summary) ? [] : Wrap(node.Summary, bodyFont, HeadingSize, width - 2 * Padding),
+                Wrap(body.Text, bodyFont, BodySize, width - 2 * Padding));
             var shape = new SentenceGraphNode(node.Id, label, excerpt, width, text.Height + 2 * Padding, node.ParentId);
-            rows.Add(new(shape, text, indent));
+            rows.Add(new(shape, text, indent, heading.Marks, body.Marks));
         }
         return rows;
+
+        static (string Text, IReadOnlyList<(int Start, int End)> Marks) Marked(string text, IReadOnlyList<SentenceCardMark> marks)
+        {
+            if (marks.Count == 0) return (text, []);
+            var value = new StringBuilder(text.Length);
+            var positions = new List<(int, int)>();
+            foreach (var (part, marker) in SentenceCardNumbers.Parts(text, marks))
+            {
+                var start = value.Length;
+                value.Append(Clean(part));
+                if (marker) positions.Add((start, value.Length));
+            }
+            return (value.ToString(), positions);
+        }
     }
 
     private static byte[] Render(SentenceGraphLayoutResult layout, IReadOnlyList<ExportRow> rows)
     {
-        var texts = rows.ToDictionary(row => row.Node.Id, row => row.Text, StringComparer.Ordinal);
+        var texts = rows.ToDictionary(row => row.Node.Id, StringComparer.Ordinal);
         var bounds = ContentsBounds(layout);
         using var output = new MemoryStream();
         // Keep XML formatting whitespace out of selectable text split across tspans.
@@ -126,7 +153,7 @@ internal static class SentenceGraphSvg
         return bounds;
     }
 
-    private static void WriteNode(XmlWriter svg, Rect box, TextRows rows)
+    private static void WriteNode(XmlWriter svg, Rect box, ExportRow row)
     {
         svg.WriteStartElement("g", Svg);
         svg.WriteStartElement("rect", Svg);
@@ -134,19 +161,21 @@ internal static class SentenceGraphSvg
         svg.WriteAttributeString("y", Number(box.Y));
         svg.WriteAttributeString("width", Number(box.Width));
         svg.WriteAttributeString("height", Number(box.Height));
-        svg.WriteAttributeString("rx", "8");
-        svg.WriteAttributeString("fill", CardFill);
-        svg.WriteAttributeString("stroke", Outline);
+        svg.WriteAttributeString("rx", row.Node.IsJunction ? "6" : "8");
+        svg.WriteAttributeString("fill", row.Node.IsJunction ? AccentInk : CardFill);
+        svg.WriteAttributeString("stroke", row.Node.IsJunction ? AccentInk : Outline);
         svg.WriteEndElement();
 
         var x = Number(box.Left + Padding);
         var y = box.Top + Padding;
-        WriteRows(rows.Headings, y + HeadingSize, HeadingLine, HeadingSize, HeadingInk, weight: "600");
-        WriteRows(rows.Body, y + rows.Headings.Count * HeadingLine + rows.Gap + BodySize, BodyLine, BodySize, BodyInk);
+        var rows = row.Text;
+        WriteRows(rows.Headings, y + HeadingSize, HeadingLine, HeadingSize, HeadingInk, row.HeadingMarks, weight: "600");
+        WriteRows(rows.Summary, y + rows.Headings.Count * HeadingLine + HeadingSize, HeadingLine, HeadingSize, HeadingInk);
+        WriteRows(rows.Body, y + rows.HeadingHeight + rows.Gap + BodySize, BodyLine, BodySize, BodyInk, row.BodyMarks);
         svg.WriteEndElement();
 
         void WriteRows(IReadOnlyList<string> lines, double baseline, double lineHeight, double fontSize, string color,
-            string? weight = null)
+            IReadOnlyList<(int Start, int End)>? marks = null, string? weight = null)
         {
             if (lines.Count == 0)
                 return;
@@ -156,16 +185,45 @@ internal static class SentenceGraphSvg
             if (weight is not null)
                 svg.WriteAttributeString("font-weight", weight);
             svg.WriteAttributeString("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve");
+            var offset = 0;
             foreach (var line in lines)
             {
-                svg.WriteStartElement("tspan", Svg);
-                svg.WriteAttributeString("x", x);
-                svg.WriteAttributeString("y", Number(baseline));
-                svg.WriteString(line);
-                svg.WriteEndElement();
+                var marked = marks?.Where(mark => mark.Start < offset + line.Length && mark.End > offset).ToArray() ?? [];
+                if (marked.Length == 0)
+                    Span(line, x);
+                else
+                {
+                    var cursor = 0;
+                    var font = new Typeface(new FontFamily(FontFamilies), FontStyles.Normal,
+                        weight is null ? FontWeights.Normal : FontWeights.SemiBold, FontStretches.Normal);
+                    foreach (var (start, end) in marked)
+                    {
+                        var from = Math.Max(0, start - offset);
+                        var to = Math.Min(line.Length, end - offset);
+                        if (from > cursor) Span(line[cursor..from], Position(cursor));
+                        Span(line[from..to], Position(from), marker: true);
+                        cursor = to;
+                    }
+                    if (cursor < line.Length) Span(line[cursor..], Position(cursor));
+
+                    string Position(int index) => index == 0 ? x : Number(box.Left + Padding +
+                        new FormattedText(line[..index], CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                            font, fontSize, Brushes.Black, 1).WidthIncludingTrailingWhitespace);
+                }
+                offset += line.Length;
                 baseline += lineHeight;
             }
             svg.WriteEndElement();
+
+            void Span(string text, string left, bool marker = false)
+            {
+                svg.WriteStartElement("tspan", Svg);
+                svg.WriteAttributeString("x", left);
+                svg.WriteAttributeString("y", Number(baseline));
+                if (marker) svg.WriteAttributeString("fill", AccentInk);
+                svg.WriteString(text);
+                svg.WriteEndElement();
+            }
         }
     }
 

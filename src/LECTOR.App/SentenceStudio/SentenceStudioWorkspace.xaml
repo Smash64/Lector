@@ -47,6 +47,7 @@
                     <Border x:Name="SourcePanel" Visibility="Collapsed" Margin="0,5,0,0">
                         <DockPanel Margin="0,4,0,0">
                             <TextBox x:Name="SourceEditor" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="45"
+                                     FontSize="{DynamicResource ChatContentFontSize}"
                                      MaxHeight="112" VerticalScrollBarVisibility="Auto" TextChanged="Source_Changed"
                                      AutomationProperties.Name="{DynamicResource Studio.Source}"
                                      ToolTip="{DynamicResource Studio.SourceHint}"/>

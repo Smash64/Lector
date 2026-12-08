@@ -18,6 +18,17 @@ public sealed record ChatAttachment(Guid Id, string Name, string MediaType, byte
 public sealed record ChatMessage(Guid Id, Guid ConversationId, ChatRole Role, string Text,
     DateTimeOffset CreatedAt, IReadOnlyList<ChatAttachment> Attachments);
 
+public sealed record ConversationCategory(Guid Id, string Name);
+
+public interface IConversationArchiveRepository
+{
+    Task<IReadOnlyList<ConversationCategory>> ListCategoriesAsync();
+    Task<ConversationCategory> CreateCategoryAsync(string name);
+    Task RenameCategoryAsync(Guid id, string name);
+    Task DeleteCategoryAsync(Guid id);
+    Task SetCategoryAsync(IReadOnlyList<Guid> conversationIds, Guid? categoryId);
+}
+
 public interface IConversationRepository
 {
     Task InitializeAsync(CancellationToken ct = default);

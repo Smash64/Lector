@@ -21,7 +21,7 @@ internal sealed class SentenceGraphView : UserControl
     internal static IReadOnlyList<SyntaxNode> NodesForCanvas(IReadOnlyList<SyntaxNode> nodes) =>
         nodes.Count > NodeLimit ? nodes.Take(NodeLimit).ToArray() : nodes;
 
-    private sealed record Input(IReadOnlyList<SyntaxNode> Nodes, bool Compact, string Locale, string Source);
+    private sealed record Input(IReadOnlyList<SyntaxNode> Nodes, bool Compact, string Locale, string Source, double FontScale);
     private sealed record ViewportPosition(double Scale, double X, double Y);
 
     private readonly Canvas scene = new() { Background = Brushes.Transparent };
@@ -135,11 +135,11 @@ internal sealed class SentenceGraphView : UserControl
         UpdateZoomLabel();
     }
 
-    internal void Update(IReadOnlyList<SyntaxNode> nodes, string? selectedNodeId, bool compact, string source)
+    internal void Update(IReadOnlyList<SyntaxNode> nodes, string? selectedNodeId, bool compact, string source, double fontScale)
     {
         var selectionChanged = selectedId != selectedNodeId;
         selectedId = selectedNodeId;
-        var next = new Input(nodes, compact, Localizer.Language, source);
+        var next = new Input(nodes, compact, Localizer.Language, source, fontScale);
         if (input == next)
         {
             if (selectionChanged)
@@ -182,8 +182,11 @@ internal sealed class SentenceGraphView : UserControl
         var omitted = visible.Count < data.Nodes.Count;
         var expandedParents = data.Nodes.Select(node => node.ParentId).OfType<string>().ToHashSet(StringComparer.Ordinal);
         var excerpts = SentenceStructureExcerpts.CreateVisible(data.Source, visible);
+        var marks = SentenceCardNumbers.Locate(data.Source, visible, excerpts);
+        var numbers = SentenceCardNumbers.ChildNumbers(visible);
         var visuals = visible.Select(node => CreateNode(node, expandedParents.Contains(node.Id), data.Compact,
-            excerpts[node.Id], data.Source)).ToArray();
+            excerpts[node.Id], data.Source, marks.GetValueOrDefault(node.Id) ?? [],
+            numbers.GetValueOrDefault(node.Id), data.FontScale)).ToArray();
         var nodes = visuals.Select(visual => visual.Node).ToArray();
         var buttons = visuals.ToDictionary(visual => visual.Node.Id, visual => visual.Button, StringComparer.Ordinal);
 
@@ -233,26 +236,39 @@ internal sealed class SentenceGraphView : UserControl
     }
 
     private (SentenceGraphNode Node, Button Button) CreateNode(SyntaxNode node, bool expanded,
-        bool compact, string text, string source)
+        bool compact, string text, string source, IReadOnlyList<SentenceCardMark> marks, int number, double fontScale)
     {
+        if (node.IsJunction)
+            return (new SentenceGraphNode(node.Id, "", "", 12, 12, node.ParentId, IsJunction: true), new Button
+            {
+                MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(0), IsHitTestVisible = false, Focusable = false
+            });
         var label = string.IsNullOrWhiteSpace(node.Label) ? Localizer.Text($"Studio.Node.{node.NodeType}") : node.Label;
         var hasChildren = node.ChildIds.Count > 0;
-        var fullText = source.AsSpan(node.StartOffset, node.Length).SequenceEqual(text)
-            ? null : SentenceStructureExcerpts.FullText(source, node);
         var maximumWidth = compact ? 192 : Math.Clamp(224 + (text.Length - 250) * 0.28, 224, 510);
-        var width = Math.Clamp(58 + TextUnits(text) * 5.5, compact ? 108 : 128, maximumWidth);
+        var width = Math.Clamp(58 + TextUnits(text) * 5.5, compact ? 108 : 128, maximumWidth) * fontScale;
+        var titleSize = (compact ? 10 : 11) * fontScale;
         var panel = new StackPanel();
-        var title = new TextBlock { Text = label, FontSize = compact ? 10 : 11,
-            FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var title = new TextBlock { Text = label, FontSize = titleSize,
+            FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         title.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        if (number > 0) SentenceCardNumbers.SetText(title, label, [new(0, number)]);
         panel.Children.Add(title);
-        panel.Children.Add(new TextBlock
+        if (!string.IsNullOrWhiteSpace(node.Summary))
         {
-            Text = text,
-            FontSize = compact ? 13 : 14,
-            LineHeight = compact ? 17 : 19,
+            var summary = new TextBlock { Text = node.Summary, TextWrapping = TextWrapping.Wrap,
+                FontSize = titleSize, Margin = new Thickness(0, 2, 0, 3) };
+            summary.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            panel.Children.Add(summary);
+        }
+        var body = new TextBlock
+        {
+            FontSize = (compact ? 13 : 14) * fontScale,
+            LineHeight = (compact ? 17 : 19) * fontScale,
             TextWrapping = TextWrapping.Wrap
-        });
+        };
+        SentenceCardNumbers.SetText(body, text, marks);
+        panel.Children.Add(body);
         var button = new Button
         {
             Content = panel, HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -260,8 +276,15 @@ internal sealed class SentenceGraphView : UserControl
             Width = width, Padding = new Thickness(9, 5, hasChildren ? 32 : 9, 5), Margin = new Thickness(0),
             Cursor = Cursors.Hand
         };
-        if (fullText is not null)
-            button.ToolTip = new TextBlock { Text = fullText, MaxWidth = 420, TextWrapping = TextWrapping.Wrap };
+        var hover = node.Translation;
+        if (string.IsNullOrWhiteSpace(hover) && !source.AsSpan(node.StartOffset, node.Length).SequenceEqual(text))
+            hover = SentenceStructureExcerpts.FullText(source, node);
+        if (!string.IsNullOrWhiteSpace(hover))
+        {
+            button.ToolTip = new TextBlock { Text = hover, FontSize = 14 * fontScale, MaxWidth = 420, TextWrapping = TextWrapping.Wrap };
+            ToolTipService.SetInitialShowDelay(button, 350);
+            AutomationProperties.SetHelpText(button, hover);
+        }
         // Measure the card at its final width so long clauses keep every wrapped line.
         button.Measure(new Size(width, double.PositiveInfinity));
         var height = Math.Ceiling(button.DesiredSize.Height) + 2;
@@ -315,8 +338,9 @@ internal sealed class SentenceGraphView : UserControl
                     adjacent.Add(edge.From == selectedId ? edge.To : edge.From);
         foreach (var (id, item) in elements)
         {
-            item.Button.SetResourceReference(Control.BackgroundProperty, id == selectedId ? "AccentSoft" : "CardSurface");
-            item.Button.SetResourceReference(Control.BorderBrushProperty, adjacent.Contains(id) || id == selectedId ? "Accent" : "Line");
+            var junction = item.Node.Node.IsJunction;
+            item.Button.SetResourceReference(Control.BackgroundProperty, junction ? "Accent" : id == selectedId ? "AccentSoft" : "CardSurface");
+            item.Button.SetResourceReference(Control.BorderBrushProperty, junction || adjacent.Contains(id) || id == selectedId ? "Accent" : "Line");
         }
         lines.Highlight(selectedId);
     }

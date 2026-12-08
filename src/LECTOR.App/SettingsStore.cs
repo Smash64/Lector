@@ -3,6 +3,8 @@ using System.Text.Json;
 
 namespace Lector.App;
 
+internal enum AiService { ChatGpt, GeminiCli, DeepSeek, AntigravityCli }
+
 internal sealed record LectorSettings(
     string? Language = null,
     string? InterfaceLanguage = null,
@@ -15,10 +17,26 @@ internal sealed record LectorSettings(
     ReadingActionSetting? ExplainAction = null,
     ReadingActionSetting? ExpandAction = null,
     ReadingActionSetting[]? CustomReadingActions = null,
-    bool CompactConversationCards = false)
+    bool CompactConversationCards = false,
+    AiService Service = AiService.ChatGpt,
+    string? GeminiPath = null,
+    string? GeminiModel = null,
+    string? DeepSeekModel = null,
+    string? DeepSeekEffort = null,
+    string? AntigravityPath = null,
+    string? AntigravityModel = null,
+    string? AntigravityEffort = null)
 {
     internal const int DefaultChatFontSize = 14;
     internal static IReadOnlyList<int> ChatFontSizes { get; } = [12, DefaultChatFontSize, 16, 18, 20, 22, 24, 26, 28];
+
+    internal (string? Model, string? Effort) ActiveModel() => Service switch
+    {
+        AiService.GeminiCli => (GeminiModel, null),
+        AiService.DeepSeek => (DeepSeekModel, DeepSeekEffort),
+        AiService.AntigravityCli => (AntigravityModel, AntigravityEffort),
+        _ => (ModelId, ReasoningEffort)
+    };
 }
 
 internal sealed class SettingsStore(string directory)

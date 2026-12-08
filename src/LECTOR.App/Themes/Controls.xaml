@@ -105,6 +105,16 @@
         <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
         <Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/>
     </Style>
+    <Style TargetType="PasswordBox">
+        <Setter Property="Padding" Value="7,4"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="MinHeight" Value="30"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        <Setter Property="Background" Value="{DynamicResource CardSurface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+        <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
+        <Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/>
+    </Style>
     <Style TargetType="ComboBox">
         <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
         <Setter Property="Background" Value="{DynamicResource ControlSurface}"/>

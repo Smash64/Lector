@@ -3,7 +3,8 @@ using System.Windows;
 namespace Lector.App.SentenceStudio;
 
 internal sealed record SentenceGraphNode(string Id, string Label, string Text,
-    double Width, double Height, string? ParentId = null, bool HasChildren = false, bool Collapsed = false);
+    double Width, double Height, string? ParentId = null, bool HasChildren = false, bool Collapsed = false,
+    bool IsJunction = false);
 
 internal sealed record PlacedSentenceNode(SentenceGraphNode Node, Rect Bounds);
 internal sealed record PlacedSentenceEdge(string From, string To, Point Start, Point First, Point Second, Point End);

@@ -90,7 +90,7 @@
                 const card = makeCard(node);
                 card.classList.add("graph-card");
                 const characters = card.querySelector(".card-text")?.textContent.length ?? 0;
-                const width = Math.round(Math.min(352, 188 + characters * 2));
+                const width = card.classList.contains("branch-junction") ? 12 : Math.round(Math.min(352, 188 + characters * 2));
                 card.style.width = width + "px";
                 paper.append(card);
                 items.set(node.id, { card, width, children: [] });

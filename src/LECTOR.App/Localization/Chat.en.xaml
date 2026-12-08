@@ -3,7 +3,7 @@
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
     <sys:String x:Key="Main.Chats">Chats</sys:String>
     <sys:String x:Key="Main.Capture">Capture</sys:String>
-    <sys:String x:Key="Main.History">History</sys:String>
+    <sys:String x:Key="Main.ChatArchive">Archive</sys:String>
     <sys:String x:Key="Main.Settings">Settings</sys:String>
     <sys:String x:Key="Main.CaptureDescription">Capture an area to add the screenshot to your chat draft. Use Extract Text when you want offline text recognition and review.</sys:String>
     <sys:String x:Key="Main.Region">Capture region</sys:String>
@@ -74,7 +74,7 @@
     <sys:String x:Key="Chat.ReadingExpandHint">Get background and related concepts that help explain the passage.</sys:String>
     <sys:String x:Key="Chat.ExplainPrompt">Translate the passage. Explain difficult words, expressions, and syntax. For each long or complex sentence, identify the main clause, subordinate clauses, and their relationships. Quote the relevant original words or sentences alongside the explanation.</sys:String>
     <sys:String x:Key="Chat.ExpandPrompt">Give the background needed to understand the passage. Explain relevant concepts, people, or historical and cultural context when applicable. Distinguish established facts from interpretations and mention uncertainty where it matters.</sys:String>
-    <sys:String x:Key="Chat.ConnectForActions">Connect ChatGPT in Settings to use Explain or Expand.</sys:String>
+    <sys:String x:Key="Chat.ConnectForActions">Connect an AI service in Settings to use Explain or Expand.</sys:String>
     <sys:String x:Key="Chat.SelectTextForActions">Select a passage, enter text, or attach an image first.</sys:String>
     <sys:String x:Key="Chat.ExplainImagePrompt">Explain the key information in the attached images. Identify any text, equations, or charts before explaining them step by step. Say when something is unclear.</sys:String>
     <sys:String x:Key="Chat.ExpandImagePrompt">Give background and related concepts for the visible content in the attached images. Distinguish what can be seen from inferences.</sys:String>
@@ -144,4 +144,36 @@
     <sys:String x:Key="Tray.More">More</sys:String>
     <sys:String x:Key="Tray.Capture">Screenshot</sys:String>
     <sys:String x:Key="Tray.NoMore">No more records</sys:String>
+    <sys:String x:Key="Ai.ServiceHeading">AI services</sys:String>
+    <sys:String x:Key="Ai.DefaultService">Default AI service</sys:String>
+    <sys:String x:Key="Ai.GeminiHelp">Uses the local Gemini CLI in text mode. Enter a Gemini API key or use an existing Vertex AI environment. Leave the path blank for automatic detection.</sys:String>
+    <sys:String x:Key="Ai.AntigravityHelp">Sign in by running agy in a terminal. LECTOR uses that Antigravity CLI sign-in for text requests. Leave the path blank for automatic detection.</sys:String>
+    <sys:String x:Key="Ai.CliPath">CLI executable path</sys:String>
+    <sys:String x:Key="Ai.CliAutoPath">Leave blank to find the installed CLI automatically.</sys:String>
+    <sys:String x:Key="Ai.Browse">Browse…</sys:String>
+    <sys:String x:Key="Ai.CliModel">Default model (optional)</sys:String>
+    <sys:String x:Key="Ai.GeminiModelHelp">Leave blank to use the CLI default, or enter an available Gemini model ID.</sys:String>
+    <sys:String x:Key="Ai.AntigravityModelHelp">Leave blank to use the CLI default, or enter a model ID listed by agy models.</sys:String>
+    <sys:String x:Key="Ai.ApiKey">API key</sys:String>
+    <sys:String x:Key="Ai.ClearSavedKey">Remove saved key</sys:String>
+    <sys:String x:Key="Ai.KeyWillBeCleared">The saved key will be removed when Settings closes.</sys:String>
+    <sys:String x:Key="Ai.KeyStored">An API key is stored for this Windows user. Enter a new key to replace it.</sys:String>
+    <sys:String x:Key="Ai.KeyFromEnvironment">Using the API key from the environment.</sys:String>
+    <sys:String x:Key="Ai.KeyMissing">Paste an API key to configure this service.</sys:String>
+    <sys:String x:Key="Ai.InvalidKeyFormat">The key contains spaces or unsupported characters. Paste the complete key again.</sys:String>
+    <sys:String x:Key="Ai.TestConnection">Test connection</sys:String>
+    <sys:String x:Key="Ai.TestWorking">Testing connection…</sys:String>
+    <sys:String x:Key="Ai.TestPassed">Connection verified.</sys:String>
+    <sys:String x:Key="Ai.CliSetupGuide">Installation and sign-in</sys:String>
+    <sys:String x:Key="Ai.DeepSeekKeyLink">Manage DeepSeek API keys</sys:String>
+    <sys:String x:Key="Ai.DeepSeekAutomatic">Automatic · DeepSeek Flash</sys:String>
+    <sys:String x:Key="Ai.RequestCliSetup">The CLI is missing or incompatible. Check its path and update it from the official installer.</sys:String>
+    <sys:String x:Key="Ai.RequestCredentials">The service could not authenticate. Check its API key or the CLI sign-in in Settings.</sys:String>
+    <sys:String x:Key="Ai.RequestBalance">The DeepSeek API balance is insufficient.</sys:String>
+    <sys:String x:Key="Ai.RequestQuota">The AI service reached its usage or rate limit. Try again later.</sys:String>
+    <sys:String x:Key="Ai.RequestTextOnlyOrModel">This service or model only accepts text. Remove the image or select an image-capable model.</sys:String>
+    <sys:String x:Key="Ai.RequestImageInvalid">The AI service could not read this image. Try a valid PNG or JPEG.</sys:String>
+    <sys:String x:Key="Ai.RequestNetwork">The AI service timed out or lost its connection. Try again.</sys:String>
+    <sys:String x:Key="Ai.RequestService">The AI service is temporarily unavailable. Try again later.</sys:String>
+    <sys:String x:Key="Ai.RequestInterrupted">The AI service did not finish the reply. Try again.</sys:String>
 </ResourceDictionary>

@@ -76,8 +76,9 @@ public sealed class ConversationRepositoryTests : IDisposable
         using (var database = new SqliteConnection(connection.ConnectionString))
         {
             database.Open();
+            database.CreateCollation("LECTOR_NOCASE", (left, right) => StringComparer.OrdinalIgnoreCase.Compare(left, right));
             using var command = database.CreateCommand();
-            command.CommandText = "ALTER TABLE conversations DROP COLUMN category;";
+            command.CommandText = "DROP TABLE conversation_categories; ALTER TABLE conversations DROP COLUMN category;";
             if (version == 1)
                 command.CommandText += " ALTER TABLE conversations DROP COLUMN automatic_title_state;";
             command.CommandText += $" PRAGMA user_version = {version};";
@@ -92,6 +93,42 @@ public sealed class ConversationRepositoryTests : IDisposable
         Assert.Equal(version == 2, await reopened.TryClaimAutomaticTitleAsync(first));
         await reopened.SetCategoryAsync(first.ConversationId, "Imported");
         Assert.Equal("Imported", Assert.Single(await reopened.ListAsync("", archived: false)).Category);
+    }
+
+    [Fact]
+    public async Task ArchiveMigratesExistingNamesAndManagesMembersWithoutDeletingChats()
+    {
+        var repository = CreateRepository();
+        var first = await repository.CreateAsync();
+        var second = await repository.CreateAsync();
+        var third = await repository.CreateAsync();
+        await repository.SetCategoryAsync(first.Id, "L’ÉTÉ");
+        await repository.SetCategoryAsync(second.Id, "l’été");
+        using (var database = new SqliteConnection($"Data Source={Path.Combine(_directory, "conversations.db")};Pooling=False"))
+        {
+            database.Open();
+            database.CreateCollation("LECTOR_NOCASE", (left, right) => StringComparer.OrdinalIgnoreCase.Compare(left, right));
+            using var command = database.CreateCommand();
+            command.CommandText = "DROP TABLE conversation_categories; PRAGMA user_version = 3;";
+            command.ExecuteNonQuery();
+        }
+
+        var reopened = CreateRepository();
+        var legacy = Assert.Single(await reopened.ListCategoriesAsync());
+        Assert.Equal("l’été", legacy.Name, ignoreCase: true);
+        var newFolder = await reopened.CreateCategoryAsync("Review");
+        Assert.Equal(newFolder, (await CreateRepository().ListCategoriesAsync()).Single(folder => folder.Id == newFolder.Id));
+        await Assert.ThrowsAsync<ArgumentException>(() => reopened.CreateCategoryAsync(" review "));
+        await Assert.ThrowsAsync<IOException>(() => reopened.SetCategoryAsync([third.Id, Guid.NewGuid()], newFolder.Id));
+        Assert.Null((await reopened.GetAsync(third.Id))!.Category);
+        await reopened.RenameCategoryAsync(legacy.Id, "Lectures");
+        Assert.All((await reopened.ListAsync("", null)).Where(chat => chat.Id != third.Id),
+            chat => Assert.Equal("Lectures", chat.Category));
+        await reopened.SetCategoryAsync([first.Id, second.Id], newFolder.Id);
+        await reopened.DeleteCategoryAsync(newFolder.Id);
+        Assert.All(await reopened.ListAsync("", null), chat => Assert.Null(chat.Category));
+        await reopened.DeleteManyAsync([first.Id, second.Id]);
+        Assert.Equal(third.Id, Assert.Single(await reopened.ListAsync("", null)).Id);
     }
 
     [Fact]
@@ -305,7 +342,7 @@ public sealed class ConversationRepositoryTests : IDisposable
         command.CommandText = "SELECT count(*) FROM attachment_contents;";
         Assert.Equal(0L, (long)command.ExecuteScalar()!);
         command.CommandText = "PRAGMA user_version;";
-        Assert.Equal(3L, (long)command.ExecuteScalar()!);
+        Assert.Equal(4L, (long)command.ExecuteScalar()!);
         command.CommandText = "PRAGMA journal_mode;";
         Assert.Equal("wal", command.ExecuteScalar());
         Assert.Equal(original, await File.ReadAllBytesAsync(legacyFile));

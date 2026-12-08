@@ -7,6 +7,8 @@
     <SolidColorBrush x:Key="Accent" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}"/>
     <SolidColorBrush x:Key="AccentSoft" Color="{DynamicResource {x:Static SystemColors.ControlColorKey}}"/>
     <SolidColorBrush x:Key="PrimaryInk" Color="{DynamicResource {x:Static SystemColors.HighlightTextColorKey}}"/>
+    <SolidColorBrush x:Key="StudioSourceHighlight" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}"/>
+    <SolidColorBrush x:Key="StudioSourceHighlightInk" Color="{DynamicResource {x:Static SystemColors.HighlightTextColorKey}}"/>
     <SolidColorBrush x:Key="CardSurface" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}"/>
     <SolidColorBrush x:Key="Sidebar" Color="{DynamicResource {x:Static SystemColors.ControlColorKey}}"/>
     <SolidColorBrush x:Key="ControlSurface" Color="{DynamicResource {x:Static SystemColors.ControlColorKey}}"/>

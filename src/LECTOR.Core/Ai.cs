@@ -2,6 +2,16 @@ namespace Lector.Core;
 
 public enum AiConnectionStatus { Unavailable, SignedOut, Connected }
 public enum SentenceQuoteMode { Standard, Endpoints, Verbatim }
+public enum AiRequestFailure
+{
+    Setup, Credentials, Balance, RateLimit, Model, ImageUnsupported, ImageTooLarge, InvalidImage, Network, Service, Interrupted
+}
+
+public sealed class AiProviderException(AiRequestFailure failure) : Exception(failure.ToString())
+{
+    public AiRequestFailure Failure { get; } = failure;
+}
+
 public sealed record AiModelInfo(string Id, string Name)
 {
     public IReadOnlyList<string> ReasoningEfforts { get; init; } = [];
@@ -32,6 +42,8 @@ public sealed record AiStreamEvent(string Text, AiImage? Image = null)
 
 public interface IAiProvider
 {
+    string Name => "ChatGPT";
+    bool UsesExtendedAnalysisDeadline => false;
     Task<AiConnectionStatus> GetStatusAsync(CancellationToken ct);
     Task<IReadOnlyList<AiModelInfo>> GetModelsAsync(CancellationToken ct);
 

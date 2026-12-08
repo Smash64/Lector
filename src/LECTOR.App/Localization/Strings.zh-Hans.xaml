@@ -31,7 +31,7 @@
     <s:String x:Key="Settings.SiwcFailed">未能更新 ChatGPT 连接。请检查网络后重试。</s:String>
     <s:String x:Key="Settings.SiwcPlanRequired">请在浏览器的授权页面允许使用 ChatGPT 套餐，LECTOR 才能获取回复。</s:String>
     <s:String x:Key="Settings.SiwcRevocationPending">已在本机断开。可打开 ChatGPT 用量设置查看和管理剩余授权。</s:String>
-    <s:String x:Key="Settings.DefaultModel">默认 ChatGPT 模型</s:String>
+    <s:String x:Key="Settings.DefaultModel">默认模型</s:String>
     <s:String x:Key="Settings.ModelAutomatic">自动选择</s:String>
     <s:String x:Key="Settings.ModelUnavailable">{0}（此账号不可用）</s:String>
     <s:String x:Key="Settings.ReplyEffort">回复速度与推理深度</s:String>
@@ -61,15 +61,8 @@
     <s:String x:Key="Main.DetailedChatCards">详细显示</s:String>
     <s:String x:Key="Main.NoChats">保存第一条消息后，会话会显示在这里。</s:String>
     <s:String x:Key="Main.EmptyChatCard">暂无消息</s:String>
-    <s:String x:Key="Main.ChatCategory">会话分类</s:String>
-    <s:String x:Key="Main.UncategorizedChats">未分类</s:String>
-    <s:String x:Key="Main.SetChatCategory">设置分类…</s:String>
-    <s:String x:Key="Main.RemoveChatCategory">移除分类</s:String>
-    <s:String x:Key="Main.NoChatsInCategory">此分类下暂无会话。</s:String>
-    <s:String x:Key="Main.ChatCategoryHint">请选择已有分类或输入新名称。名称留空即可移除分类。</s:String>
-    <s:String x:Key="Main.ChooseChatCategory">选择已有分类</s:String>
     <s:String x:Key="Settings.Appearance">外观和语言</s:String>
-    <s:String x:Key="Settings.ChatFontSize">对话字号</s:String>
+    <s:String x:Key="Settings.ChatFontSize">字号</s:String>
     <s:String x:Key="Settings.InterfaceLanguage">界面语言</s:String>
     <s:String x:Key="Settings.ResponseLanguage">AI 回复语言</s:String>
     <s:String x:Key="Settings.TranslationLanguage">翻译目标语言</s:String>

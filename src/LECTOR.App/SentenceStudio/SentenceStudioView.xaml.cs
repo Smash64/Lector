@@ -19,12 +19,25 @@ namespace Lector.App.SentenceStudio;
 
 public partial class SentenceStudioView : UserControl
 {
+    private static readonly DependencyProperty ReadingFontSizeProperty = DependencyProperty.Register(
+        "ReadingFontSize", typeof(double), typeof(SentenceStudioView),
+        new PropertyMetadata((double)LectorSettings.DefaultChatFontSize,
+            (element, _) => ((SentenceStudioView)element).ApplyReadingSize()));
+
+    private double ReadingScale => (double)GetValue(ReadingFontSizeProperty) / LectorSettings.DefaultChatFontSize;
+
     private enum StudioMode { Blocks, Tree }
 
     private static readonly FontFamily ReadingFont = new("Georgia, Cambria, SimSun, Yu Mincho, Segoe UI");
     private sealed record SourceRun(Run Run, TextSpan Span);
-    private sealed record BlockRow(string Id, string Label, string Text, string? FullText, Brush Rail, Thickness Indent, Thickness Padding,
-        string DisclosureGlyph, string DisclosureLabel, Visibility DisclosureVisibility);
+    private sealed record BlockRow(string Id, string Label, SentenceCardBody Body, string Number, bool IsJunction,
+        string? Summary, string? HoverText,
+        Brush Rail, Thickness Indent, Thickness Padding,
+        string DisclosureGlyph, string DisclosureLabel, Visibility DisclosureVisibility)
+    {
+        public bool HasHoverText => HoverText is not null;
+        public string Text => Body.Text;
+    }
     private sealed record ReadingPosition(double Original, double Blocks);
 
     private SentenceGraphView? graph;
@@ -58,6 +71,8 @@ public partial class SentenceStudioView : UserControl
     public SentenceStudioView()
     {
         InitializeComponent();
+        ApplyReadingSize();
+        SetResourceReference(ReadingFontSizeProperty, "ChatContentFontSize");
         Loaded += (_, _) =>
         {
             Localizer.Changed -= LocaleChanged;
@@ -85,9 +100,11 @@ public partial class SentenceStudioView : UserControl
         ArgumentNullException.ThrowIfNull(analysis);
         var previousSource = originalProjection;
         var previousSelection = state?.Selection;
+        double? previousOffset = null;
         if (preserveState && state is { } previous &&
             string.Equals(previous.Analysis.OriginalText, analysis.OriginalText, StringComparison.Ordinal))
         {
+            previousOffset = OriginalText.IsVisible ? OriginalText.VerticalOffset : originalOffset;
             state = previous.WithAnalysis(analysis);
         }
         else
@@ -107,7 +124,7 @@ public partial class SentenceStudioView : UserControl
             HighlightOriginal(reveal: false);
         RefreshPanels();
         if (newDocument)
-            RestoreReadingPosition();
+            RestoreReadingPosition(previousOffset);
     }
 
     public bool ClearFocusMode()
@@ -284,6 +301,8 @@ public partial class SentenceStudioView : UserControl
             var node = current[i];
             if (oldNode.Id != node.Id || oldNode.ParentId != node.ParentId || oldNode.NodeType != node.NodeType ||
                 oldNode.Span != node.Span || oldNode.Depth != node.Depth || oldNode.Label != node.Label || oldNode.Head != node.Head ||
+                oldNode.Summary != node.Summary || oldNode.Translation != node.Translation ||
+                oldNode.IsJunction != node.IsJunction || oldNode.IsModifierGroup != node.IsModifierGroup ||
                 (oldNode.ChildIds.Count > 0) != (node.ChildIds.Count > 0))
                 return false;
         }
@@ -300,7 +319,21 @@ public partial class SentenceStudioView : UserControl
             graph.ExpansionRequested += ToggleGraphBranch;
             GraphHost.Content = graph;
         }
-        graph.Update(nodes, current.NodeId, compact: false, current.Analysis.OriginalText);
+        graph.Update(nodes, current.NodeId, compact: false, current.Analysis.OriginalText, ReadingScale);
+    }
+
+    private void ApplyReadingSize()
+    {
+        var scale = ReadingScale;
+        Resources["StudioCaptionSize"] = 12 * scale;
+        Resources["StudioBodySize"] = 15 * scale;
+        if (OriginalText?.Document is { } document)
+        {
+            document.FontSize = 18 * scale;
+            document.LineHeight = document.FontSize * 1.54;
+        }
+        if (state is { } current && GraphHost.Visibility == Visibility.Visible)
+            RenderTree(current, renderedNodes);
     }
 
     private async void ExportImage_Click(object sender, RoutedEventArgs args)
@@ -429,6 +462,8 @@ public partial class SentenceStudioView : UserControl
         var visibleParents = nodes.Select(node => node.ParentId).OfType<string>().ToHashSet();
         var source = current.Analysis.OriginalText;
         var excerpts = SentenceStructureExcerpts.CreateVisible(source, nodes);
+        var marks = SentenceCardNumbers.Locate(source, nodes, excerpts);
+        var numbers = SentenceCardNumbers.ChildNumbers(nodes);
         var rows = new List<BlockRow>(nodes.Count);
         var padding = new Thickness(8);
         foreach (var node in nodes)
@@ -438,11 +473,14 @@ public partial class SentenceStudioView : UserControl
             var parent = node.Depth > 8 ? current.NodeById(node.ParentId) : null;
             if (parent is not null)
                 nodeLabel = $"{Describe(parent)} › {nodeLabel}";
-            var indent = Math.Min(node.Depth, 8) * 9;
-            var excerpt = excerpts[node.Id];
-            var full = source.AsSpan(node.StartOffset, node.Length).SequenceEqual(excerpt)
-                ? null : Preview(SentenceStructureExcerpts.FullText(source, node), 840);
-            rows.Add(new BlockRow(node.Id, nodeLabel, excerpt, full, Rail(node.NodeType),
+            var indent = Math.Min(current.Level(node), 8) * 9;
+            var excerpt = node.IsJunction ? "" : excerpts[node.Id];
+            var hover = node.Translation;
+            if (!node.IsJunction && string.IsNullOrWhiteSpace(hover))
+                hover = source.AsSpan(node.StartOffset, node.Length).SequenceEqual(excerpt)
+                    ? null : Preview(SentenceStructureExcerpts.FullText(source, node), 840);
+            rows.Add(new BlockRow(node.Id, nodeLabel, new(excerpt, marks.GetValueOrDefault(node.Id) ?? []),
+                SentenceCardNumbers.Prefix(numbers.GetValueOrDefault(node.Id)), node.IsJunction, node.Summary, hover, Rail(node.NodeType),
                 new Thickness(indent, 0, 5, 4), padding,
                 expanded ? "−" : "+", L(expanded ? "Studio.CollapseBranch" : "Studio.ExpandBranch"),
                 current.HasChildren(node.Id) ? Visibility.Visible : Visibility.Collapsed));
@@ -471,7 +509,7 @@ public partial class SentenceStudioView : UserControl
             return;
         originalProjection = projection;
         var offset = originalOffset;
-        const double fontSize = 18;
+        var fontSize = 18 * ReadingScale;
         var document = new FlowDocument { PagePadding = new Thickness(0), FontSize = fontSize,
             FontFamily = ReadingFont, LineHeight = fontSize * 1.54, IsHyphenationEnabled = false };
         if (current.Analysis.Language is { Length: > 0 } language)
@@ -529,8 +567,8 @@ public partial class SentenceStudioView : UserControl
     {
         if (highlighted)
         {
-            item.Run.SetResourceReference(TextElement.BackgroundProperty, "Accent");
-            item.Run.SetResourceReference(TextElement.ForegroundProperty, "PrimaryInk");
+            item.Run.SetResourceReference(TextElement.BackgroundProperty, "StudioSourceHighlight");
+            item.Run.SetResourceReference(TextElement.ForegroundProperty, "StudioSourceHighlightInk");
             return;
         }
 
@@ -822,10 +860,10 @@ public partial class SentenceStudioView : UserControl
         }));
     }
 
-    private void RestoreReadingPosition()
+    private void RestoreReadingPosition(double? previousOffset = null)
     {
         var revision = ++readingScrollRevision;
-        var offset = originalOffset;
+        var offset = previousOffset ?? originalOffset;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
             if (revision == readingScrollRevision && OriginalText.IsVisible)
@@ -928,8 +966,8 @@ public partial class SentenceStudioView : UserControl
         if (state is not { } current)
             return;
         var text = new StringBuilder();
-        foreach (var node in current.Analysis.Nodes)
-            text.Append(' ', Math.Min(node.Depth, 12) * 2).Append("- ").Append(Describe(node)).Append(' ').AppendLine(Slice(node.Span));
+        foreach (var node in current.Analysis.Nodes.Where(node => !node.IsJunction))
+            text.Append(' ', Math.Min(current.Level(node), 12) * 2).Append("- ").Append(Describe(node)).Append(' ').AppendLine(Slice(node.Span));
         Copy(text.ToString());
     }
 

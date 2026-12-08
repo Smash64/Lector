@@ -13,5 +13,8 @@
     <Reference Include="LECTOR" HintPath="$(StudioBuild)/LECTOR.dll" />
     <Reference Include="LECTOR.Core" HintPath="$(StudioBuild)/LECTOR.Core.dll" />
     <Reference Include="LECTOR.Infrastructure" HintPath="$(StudioBuild)/LECTOR.Infrastructure.dll" />
+    <Reference Include="SQLitePCLRaw.batteries_v2" HintPath="$(StudioBuild)/SQLitePCLRaw.batteries_v2.dll" />
+    <Reference Include="SQLitePCLRaw.provider.e_sqlite3" HintPath="$(StudioBuild)/SQLitePCLRaw.provider.e_sqlite3.dll" />
+    <None Include="$(StudioBuild)/e_sqlite3.dll" Link="e_sqlite3.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

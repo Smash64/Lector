@@ -26,9 +26,8 @@ internal static partial class SentenceStructureExcerpts
         var excerpts = new Dictionary<string, string>(nodes.Count, StringComparer.Ordinal);
         foreach (var node in nodes)
         {
-            excerpts.Add(node.Id, children.Contains(node.Id)
-                ? Excerpt(node, children[node.Id], source)
-                : FullText(source, node));
+            excerpts.Add(node.Id, node.IsModifierGroup && node.Head is { Length: > 0 } group ? group :
+                children.Contains(node.Id) ? Excerpt(node, children[node.Id], source) : FullText(source, node));
         }
         return excerpts;
     }

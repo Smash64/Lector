@@ -5,7 +5,7 @@ namespace Lector.Infrastructure.Persistence;
 
 internal static class ConversationSchema
 {
-    private const int CurrentVersion = 3;
+    private const int CurrentVersion = 4;
 
     private const string CreateTables = """
         CREATE TABLE conversations (
@@ -83,10 +83,24 @@ internal static class ConversationSchema
                     command.ExecuteNonQuery();
                 }
 
-                command.CommandText = "ALTER TABLE conversations ADD COLUMN category TEXT;";
-                command.ExecuteNonQuery();
+                if (version < 3)
+                {
+                    command.CommandText = "ALTER TABLE conversations ADD COLUMN category TEXT;";
+                    command.ExecuteNonQuery();
+                }
             }
 
+            command.CommandText = """
+                CREATE TABLE conversation_categories (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    name TEXT NOT NULL COLLATE LECTOR_NOCASE UNIQUE
+                );
+                INSERT OR IGNORE INTO conversation_categories (id, name)
+                    SELECT lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-' || hex(randomblob(2))
+                        || '-' || hex(randomblob(2)) || '-' || hex(randomblob(6))), category FROM conversations
+                    WHERE category IS NOT NULL AND trim(category) != '' ORDER BY created_at, id;
+                """;
+            command.ExecuteNonQuery();
             command.CommandText = $"PRAGMA user_version = {CurrentVersion};";
             command.ExecuteNonQuery();
         }

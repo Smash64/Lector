@@ -31,7 +31,7 @@
     <s:String x:Key="Settings.SiwcFailed">Impossible de mettre à jour la connexion à ChatGPT. Vérifiez votre connexion et réessayez.</s:String>
     <s:String x:Key="Settings.SiwcPlanRequired">Autorisez l’utilisation de votre abonnement ChatGPT dans le navigateur pour obtenir des réponses dans LECTOR.</s:String>
     <s:String x:Key="Settings.SiwcRevocationPending">Déconnecté de cet appareil. Consultez les paramètres d’utilisation de ChatGPT pour vérifier les autorisations restantes.</s:String>
-    <s:String x:Key="Settings.DefaultModel">Modèle ChatGPT par défaut</s:String>
+    <s:String x:Key="Settings.DefaultModel">Modèle par défaut</s:String>
     <s:String x:Key="Settings.ModelAutomatic">Automatique</s:String>
     <s:String x:Key="Settings.ModelUnavailable">{0} (indisponible sur ce compte)</s:String>
     <s:String x:Key="Settings.ReplyEffort">Vitesse de réponse et raisonnement</s:String>
@@ -61,15 +61,8 @@
     <s:String x:Key="Main.DetailedChatCards">Vue détaillée</s:String>
     <s:String x:Key="Main.NoChats">Les discussions s’affichent ici après l’enregistrement du premier message.</s:String>
     <s:String x:Key="Main.EmptyChatCard">Aucun message pour le moment</s:String>
-    <s:String x:Key="Main.ChatCategory">Catégorie de discussion</s:String>
-    <s:String x:Key="Main.UncategorizedChats">Sans catégorie</s:String>
-    <s:String x:Key="Main.SetChatCategory">Choisir une catégorie…</s:String>
-    <s:String x:Key="Main.RemoveChatCategory">Retirer la catégorie</s:String>
-    <s:String x:Key="Main.NoChatsInCategory">Aucune discussion dans cette catégorie.</s:String>
-    <s:String x:Key="Main.ChatCategoryHint">Choisissez une catégorie ou saisissez un nouveau nom. Laissez le nom vide pour retirer la catégorie.</s:String>
-    <s:String x:Key="Main.ChooseChatCategory">Choisir une catégorie existante</s:String>
     <s:String x:Key="Settings.Appearance">Apparence et langue</s:String>
-    <s:String x:Key="Settings.ChatFontSize">Taille du texte des conversations</s:String>
+    <s:String x:Key="Settings.ChatFontSize">Taille du texte</s:String>
     <s:String x:Key="Settings.InterfaceLanguage">Langue de l’interface</s:String>
     <s:String x:Key="Settings.ResponseLanguage">Langue des réponses de l’IA</s:String>
     <s:String x:Key="Settings.TranslationLanguage">Langue cible des traductions</s:String>

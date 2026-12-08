@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
+using Lector.Core;
 using Lector.Core.SentenceStudio;
 using Lector.Infrastructure.ChatGpt;
 
@@ -181,6 +182,11 @@ public partial class SentenceStudioWorkspace : UserControl
             if (OwnsView(revision))
                 SetStatus(ConversationManager.RequestErrorResource(error));
         }
+        catch (AiProviderException error)
+        {
+            if (OwnsView(revision))
+                SetStatus(ConversationManager.RequestErrorResource(error));
+        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             if (OwnsView(revision))
@@ -284,7 +290,7 @@ public partial class SentenceStudioWorkspace : UserControl
             if (closed || !HistoryPopup.IsOpen || revision != historyListRevision)
                 return;
 
-            HistoryEntries.ItemsSource = new ObservableCollection<SentenceStudioHistory.Entry>(entries);
+            HistoryEntries.ItemsSource = new ObservableCollection<ArchiveEntry>(entries);
             SetHistoryMessage(entries.Count == 0 ? "Studio.HistoryEmpty" : null);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -342,12 +348,12 @@ public partial class SentenceStudioWorkspace : UserControl
         return true;
     }
 
-    private async Task OpenArchivedEntryAsync(SentenceStudioHistory.Entry entry)
+    private async Task OpenArchivedEntryAsync(ArchiveEntry entry)
     {
         await OpenSavedAnalysisAsync(entry);
     }
 
-    internal Task OpenSavedAnalysisAsync(SentenceStudioHistory.Entry entry)
+    internal Task OpenSavedAnalysisAsync(ArchiveEntry entry)
     {
         if (currentRequest is not null || deletingHistory)
             return Task.CompletedTask;
@@ -372,7 +378,7 @@ public partial class SentenceStudioWorkspace : UserControl
 
     private async void OpenHistory_Click(object sender, RoutedEventArgs args)
     {
-        if (deletingHistory || sender is not Button { DataContext: SentenceStudioHistory.Entry entry })
+        if (deletingHistory || sender is not Button { DataContext: ArchiveEntry entry })
             return;
 
         CloseHistoryPopup();
@@ -382,8 +388,8 @@ public partial class SentenceStudioWorkspace : UserControl
     private async void DeleteHistory_Click(object sender, RoutedEventArgs args)
     {
         if (deletingHistory || history is not { } store ||
-            sender is not Button { DataContext: SentenceStudioHistory.Entry entry } ||
-            HistoryEntries.ItemsSource is not ObservableCollection<SentenceStudioHistory.Entry> entries)
+            sender is not Button { DataContext: ArchiveEntry entry } ||
+            HistoryEntries.ItemsSource is not ObservableCollection<ArchiveEntry> entries)
             return;
 
         deletingHistory = true;
@@ -408,7 +414,7 @@ public partial class SentenceStudioWorkspace : UserControl
         }
     }
 
-    private async Task OpenHistoryAsync(SentenceStudioHistory.Entry entry)
+    private async Task OpenHistoryAsync(ArchiveEntry entry)
     {
         if (currentRequest is not null || history is not { } store)
             return;
@@ -467,9 +473,7 @@ public partial class SentenceStudioWorkspace : UserControl
         SetEditingState();
     }
 
-    private static bool HasUsefulAnalysis(SentenceAnalysis? analysis) =>
-        analysis is not null && (analysis.Nodes.Any(node => node.NodeType != SyntaxNodeType.Sentence) ||
-            analysis.Nodes.Count(node => node.ParentId is null) > 1);
+    private static bool HasUsefulAnalysis(SentenceAnalysis? analysis) => analysis is { Nodes.Count: > 0 };
 
     private bool OwnsView(long revision) => !closed && viewRevision == revision;
 

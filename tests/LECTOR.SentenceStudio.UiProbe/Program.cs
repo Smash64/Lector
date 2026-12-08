@@ -30,12 +30,14 @@ internal static partial class Probe
     private static int exitCode;
     private static string root = "";
     private static bool captureImages;
+    private static bool aiSettingsOnly;
 
     [STAThread]
     private static int Main(string[] args)
     {
         root = FindRepository();
         captureImages = args.Contains("--screenshots", StringComparer.Ordinal);
+        aiSettingsOnly = args.Contains("--ai-settings", StringComparer.Ordinal);
         using var deadline = new System.Threading.Timer(_ => Environment.Exit(125), null, TimeSpan.FromSeconds(55), Timeout.InfiniteTimeSpan);
         var dispatcher = Dispatcher.CurrentDispatcher;
         dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(async () =>
@@ -63,6 +65,11 @@ internal static partial class Probe
         theme.Invoke(null, ["light"]);
         app.Resources.MergedDictionaries.Add((ResourceDictionary)locales.GetMethod("Load", Static)!.Invoke(null, ["ChatStyles"])!);
         app.Resources["ChatContentFontSize"] = 16.0;
+        if (aiSettingsOnly)
+        {
+            await VerifyAiSettings();
+            return;
+        }
         var settingsType = assembly.GetType("Lector.App.SettingsStore", true)!;
         var settingsPath = Path.Combine(Path.GetTempPath(), $"LECTOR-StudioProbe-{Guid.NewGuid():N}");
         var settingsStore = Activator.CreateInstance(settingsType, settingsPath)!;
@@ -308,10 +315,13 @@ internal static partial class Probe
             await VerifyBalancedCards(studio, view, blocks, original, fake);
             await VerifyOdoursOutline(studio, view, blocks, original, fake);
             await VerifyHtmlExport(view);
+            await VerifyJunctionNumbers(view, blocks, original);
             await VerifyArchiveUi(studio, original);
             await VerifyMultipleRoots(studio, view, blocks, shortSource, fake);
             await VerifyArchiveStorage();
             await VerifyModernMenus(window, theme);
+            await VerifyConversationArchiveUi();
+            await VerifyAiSettings();
             Console.WriteLine("Runtime WPF: atomic completed analysis, interrupted retry preservation, balanced cards and exports, native monitor fullscreen and restoration, filled view icons, horizontal tree, visible vector and PNG exports, compact lazy history and single-row deletion, mixed-depth alignment and Ctrl+arrow shortcuts, footnotes and exact highlights passed.");
         }
         finally
@@ -343,6 +353,7 @@ internal static partial class Probe
         var fixture = Sample("Proust-rooms");
         var source = SourceOf(fixture);
         var analysis = LegacyAnalysisAdapter.Convert(source, fixture).Analysis;
+        var expectedCards = SentenceAnalysisBalance.Prepare(analysis with { Tokens = [], Annotations = [] }).Nodes;
         var nodes = analysis.Nodes.OrderBy(node => node.Depth).ThenBy(node => node.StartOffset).ToArray();
         var ids = nodes.Select((node, index) => (node.Id, Number: index + 1))
             .ToDictionary(item => item.Id, item => item.Number, StringComparer.Ordinal);
@@ -384,7 +395,7 @@ internal static partial class Probe
             Require(blocks.IsVisible && BlockIds(blocks).Contains(Id(selected.Id)) && next.IsEnabled,
                 "The initial reading view did not arrive with the completed long analysis.");
             SetAllBranches(view, expanded: true);
-            var allIds = nodes.Select(node => Id(node.Id)).ToHashSet(StringComparer.Ordinal);
+            var allIds = expectedCards.Select(node => Id(node.Id)).ToHashSet(StringComparer.Ordinal);
             Require(BlockIds(blocks).SetEquals(allIds) && provider.Requests == requestCount + 1,
                 "Expanding the complete analysis omitted model nodes or sent another request.");
             SelectBlock(blocks, Id(selected.Id));
@@ -399,7 +410,7 @@ internal static partial class Probe
             var lines = File.ReadAllLines(completedPath);
             using var saved = JsonDocument.Parse(lines[1]);
             Require(JsonSerializer.Deserialize<string>(lines[0]) == source &&
-                saved.RootElement.GetProperty("nodes").GetArrayLength() == nodes.Length,
+                saved.RootElement.GetProperty("nodes").GetArrayLength() == expectedCards.Count,
                 "The saved record omitted part of the completed analysis.");
 
             provider.Response = new(source, SentenceAnalysisService.LongTaskName, [(Task.CompletedTask, prefix)]);
@@ -455,7 +466,7 @@ internal static partial class Probe
         Click(Named<Button>(view, "TreeTab"));
         var graph = Named<ContentControl>(view, "GraphHost").Content;
         await Until(() => GraphElements(graph).Contains("clitic"), "The expanded legacy tree did not render.");
-        Require(GraphText(graph, "sentence").Text == legacyHead && GraphText(graph, "main").Text == legacyHead,
+        Require(OriginalGraphText(graph, "sentence") == legacyHead && OriginalGraphText(graph, "main") == legacyHead,
             "The expanded graph cards did not retain meaningful parent text.");
         var svg = await ExportSvg(view);
         VerifySvgCards(svg, nodes.Length);
@@ -485,6 +496,16 @@ internal static partial class Probe
         SelectBlock(blocks, "4");
         Require(original.Selection.Text == source && HighlightedText(original) == source,
             "The balanced predicate did not highlight its complete French source span.");
+
+        const string simple = "Elle sourit.";
+        const string simpleReply = "@fr\n0 S|主干|Elle sourit\n1 N|主语|Elle\n@end";
+        provider.Response = new(simple, SentenceAnalysisService.TaskName, [(Task.CompletedTask, simpleReply)]);
+        Named<TextBox>(studio, "SourceEditor").Text = simple;
+        Click(Named<Button>(studio, "AnalyzeButton"));
+        await Until(() => provider.Requests == requestCount + 2 && Named<Button>(studio, "StopButton").Visibility == Visibility.Collapsed,
+            "The sentence with a standalone subject did not finish.");
+        Require(BlockIds(blocks).SetEquals(["1"]) && BlockText(blocks, "1") == simple,
+            "A sentence reduced to its main card should stay visible with its entire original text.");
         await VerifyLegacyOdeursSpines(view, blocks, original);
     }
 
@@ -521,7 +542,7 @@ internal static partial class Probe
         Click(Named<Button>(view, "TreeTab"));
         await Pump();
         var graph = Named<ContentControl>(view, "GraphHost").Content;
-        Require(GraphText(graph, "relative").Text == head && SvgTexts(await ExportSvg(view)).Contains(head),
+        Require(OriginalGraphText(graph, "relative") == head && SvgTexts(await ExportSvg(view)).Contains(head),
             "The graph or vector export used a different spine from the semantic card.");
         SetAllBranches(view, expanded: false);
         Require(GraphText(graph, "root").Text == source, "Collapsing the graph lost its complete source.");
@@ -775,7 +796,8 @@ internal static partial class Probe
     private static double SvgNumber(string value) => double.Parse(value, CultureInfo.InvariantCulture);
 
     private static string[] SvgTexts(XElement svg) =>
-        svg.Descendants(svg.Name.Namespace + "text").Select(element => element.Value.Trim()).ToArray();
+        svg.Descendants(svg.Name.Namespace + "text").Select(element => string.Concat(
+            element.Elements().Where(line => (string?)line.Attribute("fill") != "#397D68").Select(line => line.Value)).Trim()).ToArray();
 
     private static async Task VerifyBlocksExport(SentenceStudioView view, ListBox blocks)
     {
@@ -1031,7 +1053,7 @@ internal static partial class Probe
         await Pump();
         var graph = Named<ContentControl>(view, "GraphHost").Content;
         var graphRoom = GraphNodeButton(graph, group.Id);
-        var graphText = ((StackPanel)graphRoom.Content).Children.OfType<TextBlock>().Last().Text;
+        var graphText = OriginalGraphText(graph, group.Id);
         Require(graphText == roomText, "The syntax tree did not reuse the compact parent excerpt.");
         Click(graphRoom);
         Require(HighlightedText(original).ReplaceLineEndings("\r\n") == source,
@@ -1281,6 +1303,10 @@ internal static partial class Probe
 
     private static TextBlock GraphText(object graph, string id) =>
         ((StackPanel)GraphNodeButton(graph, id).Content).Children.OfType<TextBlock>().Last();
+
+    private static string OriginalGraphText(object graph, string id) => string.Concat(GraphText(graph, id)
+        .Inlines.OfType<Run>().Where(run => !System.Text.RegularExpressions.Regex.IsMatch(run.Text, @"^ \[\d+\] $"))
+        .Select(run => run.Text));
 
     private static void VerifyTreeDirection(object graph)
     {

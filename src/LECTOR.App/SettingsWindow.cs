@@ -1,16 +1,18 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using Lector.Core;
 using Lector.Infrastructure.ChatGpt;
+using Lector.Infrastructure.ModelServices;
 using Microsoft.Win32;
 
 namespace Lector.App;
 
-internal sealed class SettingsWindow : Window
+internal sealed partial class SettingsWindow : Window
 {
     private sealed record Choice(string Value, string Label);
 
@@ -18,7 +20,7 @@ internal sealed class SettingsWindow : Window
 
     public SettingsWindow(string directory, SettingsStore store, LectorSettings current,
         IReadOnlyList<OcrLanguage> languages, string? shortcutWarning,
-        ChatGptAiProvider chatGpt, Func<Task> connectionChanged,
+        ChatGptAiProvider chatGpt, DeepSeekAiProvider deepSeek, AiKeyStore geminiKeys, Func<Task> connectionChanged,
         Func<string?>? translateShortcutWarning = null, DataDirectoryStore? dataLocation = null)
     {
         SetResourceReference(TitleProperty, "Settings.Title");
@@ -30,13 +32,18 @@ internal sealed class SettingsWindow : Window
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var refreshing = false;
 
-        var readAiChoices = AddChatGptSettings(chatGpt, connectionChanged, current);
+        var readAiChoices = AddAiSettings(chatGpt, deepSeek, geminiKeys, connectionChanged, current);
 
         AddHeading("Settings.Appearance");
         var chatFontSize = AddChoice("Settings.ChatFontSize");
         var fontSizes = LectorSettings.ChatFontSizes.Select(size => size.ToString(CultureInfo.InvariantCulture));
         SetChoices(chatFontSize, fontSizes.Select(size => new Choice(size, size)),
             current.ChatFontSize.ToString(CultureInfo.InvariantCulture));
+        chatFontSize.SelectionChanged += (_, _) =>
+        {
+            if (int.TryParse(ReadChoice(chatFontSize), CultureInfo.InvariantCulture, out var size))
+                Application.Current.Resources["ChatContentFontSize"] = (double)size;
+        };
         var interfaceLanguage = AddChoice("Settings.InterfaceLanguage");
         var responseLanguage = AddChoice("Settings.ResponseLanguage");
         var translationLanguage = AddChoice("Settings.TranslationLanguage");
@@ -70,7 +77,6 @@ internal sealed class SettingsWindow : Window
             if (args.Cancel)
                 return;
 
-            var (modelId, reasoningEffort) = readAiChoices();
             var settings = current with
             {
                 Language = ReadChoice(ocrLanguage),
@@ -78,18 +84,19 @@ internal sealed class SettingsWindow : Window
                 ResponseLanguage = ReadChoice(responseLanguage),
                 TranslationLanguage = ReadChoice(translationLanguage),
                 Theme = ThemeManager.Theme,
-                ModelId = modelId,
-                ReasoningEffort = reasoningEffort,
                 ChatFontSize = int.TryParse(ReadChoice(chatFontSize), CultureInfo.InvariantCulture, out var size)
                     ? size : current.ChatFontSize
             };
-            if (settings == current) return;
-
-            try { store.Write(settings); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            try
+            {
+                settings = readAiChoices(settings);
+                if (settings != current) store.Write(settings);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or AiProviderException)
             {
                 args.Cancel = true;
-                MessageBox.Show(this, Localizer.Text("Settings.SaveFailed"), Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(this, Localizer.Text(error is AiProviderException ? "Ai.InvalidKeyFormat" : "Settings.SaveFailed"),
+                    Title, MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         };
         Closed += (_, _) => Localizer.Changed -= OnLanguageChanged;
@@ -183,9 +190,8 @@ internal sealed class SettingsWindow : Window
     }
 
     private Func<(string? ModelId, string? ReasoningEffort)> AddChatGptSettings(
-        ChatGptAiProvider provider, Func<Task> connectionChanged, LectorSettings current)
+        ChatGptAiProvider provider, Func<Task> connectionChanged, LectorSettings current, Panel panel)
     {
-        AddHeading("Settings.SiwcTitle");
         var connection = new TextBlock { Margin = new Thickness(0, 0, 0, 3) };
         var help = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
         help.SetResourceReference(TextBlock.TextProperty, "Settings.SiwcHelp");
@@ -214,8 +220,8 @@ internal sealed class SettingsWindow : Window
         panel.Children.Add(accounts);
         panel.Children.Add(actions);
         panel.Children.Add(feedback);
-        var model = AddChoice("Settings.DefaultModel");
-        var effort = AddChoice("Settings.ReplyEffort");
+        var model = AddChoice("Settings.DefaultModel", panel);
+        var effort = AddChoice("Settings.ReplyEffort", panel);
         var modelFeedback = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         modelFeedback.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         AutomationProperties.SetLiveSetting(modelFeedback, AutomationLiveSetting.Polite);
@@ -273,11 +279,16 @@ internal sealed class SettingsWindow : Window
             if (!refreshing && accounts.SelectedValue is string id && id != activeClient)
                 await UpdateConnectionAsync(ct => provider.SelectAccountAsync(id, ct), signingIn: false);
         };
-        Loaded += async (_, _) =>
+        var initialized = false;
+        async Task InitializeAsync()
         {
+            if (initialized || closed || !IsLoaded || !panel.IsVisible) return;
+            initialized = true;
             await RefreshAsync();
             if (!closed) signIn.IsEnabled = true;
-        };
+        }
+        Loaded += async (_, _) => await InitializeAsync();
+        panel.IsVisibleChanged += async (_, _) => await InitializeAsync();
 
         return () => (modelId, reasoningEffort);
 
@@ -312,18 +323,6 @@ internal sealed class SettingsWindow : Window
             }
             finally { refreshingChoices = false; }
         }
-
-        static string EffortLabel(string effort) => effort switch
-        {
-            "none" => Localizer.Text("Settings.EffortNone"),
-            "minimal" => Localizer.Text("Settings.EffortMinimal"),
-            "low" => Localizer.Text("Settings.EffortLow"),
-            "medium" => Localizer.Text("Settings.EffortMedium"),
-            "high" => Localizer.Text("Settings.EffortHigh"),
-            "xhigh" => Localizer.Text("Settings.EffortExtraHigh"),
-            "max" => Localizer.Text("Settings.EffortMax"),
-            _ => effort
-        };
 
         void ReportModels(string? key, ChatGptServiceException? error = null)
         {
@@ -506,20 +505,33 @@ internal sealed class SettingsWindow : Window
         panel.Children.Add(heading);
     }
 
-    private ComboBox AddChoice(string key)
+    private ComboBox AddChoice(string key, Panel? container = null)
     {
+        container ??= panel;
         var label = new TextBlock { Margin = new Thickness(0, 4, 0, 3) };
         label.SetResourceReference(TextBlock.TextProperty, key);
-        panel.Children.Add(label);
+        container.Children.Add(label);
         var control = new ComboBox
         {
             DisplayMemberPath = nameof(Choice.Label), SelectedValuePath = nameof(Choice.Value),
             Margin = new Thickness(0, 0, 0, 6)
         };
         control.SetResourceReference(AutomationProperties.NameProperty, key);
-        panel.Children.Add(control);
+        container.Children.Add(control);
         return control;
     }
+
+    private static string EffortLabel(string effort) => effort switch
+    {
+        "none" => Localizer.Text("Settings.EffortNone"),
+        "minimal" => Localizer.Text("Settings.EffortMinimal"),
+        "low" => Localizer.Text("Settings.EffortLow"),
+        "medium" => Localizer.Text("Settings.EffortMedium"),
+        "high" => Localizer.Text("Settings.EffortHigh"),
+        "xhigh" => Localizer.Text("Settings.EffortExtraHigh"),
+        "max" => Localizer.Text("Settings.EffortMax"),
+        _ => effort
+    };
 
     private static Button AddAction(Panel actions, string key)
     {

@@ -2,11 +2,89 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
 using Lector.App.SentenceStudio;
 using Lector.Core.SentenceStudio;
 
 internal static partial class Probe
 {
+    private static async Task VerifyJunctionNumbers(SentenceStudioView view, ListBox blocks, RichTextBox original)
+    {
+        const string source = "Je lis, elle écrit quand le soir tombe, mais par précaution il marche lentement.";
+        const string reply = """
+            @fr
+            0 S||
+            1 M|阅读|Je lis
+            1 C|写作|elle écrit
+            2 R|时间|quand le soir tombe
+            1 C|转折|mais par précaution il marche lentement
+            2 G|修饰组|par précaution … lentement
+            @end
+            """;
+        var parsed = LegacyAnalysisAdapter.Convert(source, reply);
+        Require(parsed.Issues.Count == 0, "The junction fixture failed to align.");
+        view.ShowAnalysis(parsed.Analysis);
+        SetAllBranches(view, expanded: false);
+        Require(BlockIds(blocks).SetEquals(["1", "2", "3", "5"]) && BlockText(blocks, "1") == "",
+            "The three matrix cards must remain visible at the junction's level.");
+        Click(Named<Button>(view, "NextLevelButton"));
+        Require(BlockIds(blocks).Contains("4"), "The next level did not reveal the time clause.");
+        Click(Named<Button>(view, "TreeTab"));
+        var graph = Named<ContentControl>(view, "GraphHost").Content;
+        await Until(() => GraphElements(graph).Contains("4"), "The expanded junction tree did not render.");
+        var parent = GraphText(graph, "3");
+        var childTitle = ((StackPanel)GraphNodeButton(graph, "4").Content).Children.OfType<TextBlock>().First();
+        static string Runs(TextBlock block) => string.Concat(block.Inlines.OfType<Run>().Select(run => run.Text));
+        Require(Runs(parent).Contains("[1]", StringComparison.Ordinal) && Runs(childTitle).Contains("[1]", StringComparison.Ordinal),
+            $"The child card and its original position must show matching numbers. Parent '{Runs(parent)}', title '{Runs(childTitle)}'.");
+        Require(GraphNodeButton(graph, "1") is { Content: null, Width: 12, Height: 12 },
+            "A junction should be an empty point.");
+        var combined = Runs(GraphText(graph, "6"));
+        var marked = Runs(GraphText(graph, "5"));
+        Require(combined == "par précaution … lentement" && !marked.Contains("précaution", StringComparison.Ordinal) &&
+            !marked.Contains("lentement", StringComparison.Ordinal) &&
+            marked.IndexOf("[1]", StringComparison.Ordinal) < marked.IndexOf("il marche", StringComparison.Ordinal) &&
+            marked.LastIndexOf("[1]", StringComparison.Ordinal) > marked.IndexOf("il marche", StringComparison.Ordinal),
+            $"The two separated modifiers should share a number without hiding the governing words. Group '{combined}', parent '{marked}'.");
+        Click(GraphNodeButton(graph, "4"));
+        Require(HighlightedText(original) == "quand le soir tombe", "Numbering changed the child source highlight.");
+        Require(original.Document.Blocks.OfType<Paragraph>().SelectMany(paragraph => paragraph.Inlines.OfType<Run>())
+            .Any(run => run.Text == "quand le soir tombe" && run.Background is SolidColorBrush brush &&
+                brush.Color == Color.FromRgb(0xBC, 0xE4, 0xD1)), "The original-text highlight was not pale green.");
+        var svg = await ExportSvg(view);
+        Require(svg.Descendants(svg.Name.Namespace + "path").Count() == 5 &&
+            svg.Descendants(svg.Name.Namespace + "tspan").Any(span =>
+                (string?)span.Attribute("fill") == "#397D68" && span.Value.Contains("[1]", StringComparison.Ordinal)),
+            "The exported junction tree lost its edges or numbered reference.");
+        Click(Named<Button>(view, "PreviousLevelButton"));
+        await Until(() => !GraphElements(graph).Contains("4"), "The previous level did not hide the numbered attachment.");
+        Require(!GraphText(graph, "3").Text.Contains("[1]", StringComparison.Ordinal),
+            "Collapsing an attachment left its reference behind.");
+
+        var savedSize = Application.Current.Resources["ChatContentFontSize"];
+        var document = original.Document;
+        try
+        {
+            Application.Current.Resources["ChatContentFontSize"] = 28.0;
+            await Pump();
+            Require(ReferenceEquals(document, original.Document) && document.FontSize == 36 &&
+                GraphText(graph, "3").FontSize == 28, "The shared text size did not scale the original and tree in place.");
+            Click(Named<Button>(view, "BlocksTab"));
+            await Pump();
+            Require(FindCardBody(blocks) is { FontSize: 30 }, "The shared text size did not scale the semantic cards.");
+        }
+        finally { Application.Current.Resources["ChatContentFontSize"] = savedSize; }
+
+        static TextBlock? FindCardBody(DependencyObject element)
+        {
+            if (element is TextBlock text && SentenceCardNumbers.GetBody(text) is not null) return text;
+            for (var child = 0; child < VisualTreeHelper.GetChildrenCount(element); child++)
+                if (FindCardBody(VisualTreeHelper.GetChild(element, child)) is { } body) return body;
+            return null;
+        }
+    }
+
     private static async Task VerifyMultipleRoots(SentenceStudioWorkspace studio, SentenceStudioView view, ListBox blocks,
         string sentence, FakeProvider provider)
     {
@@ -83,7 +161,11 @@ internal static partial class Probe
     {
         var passage = File.ReadAllText(Path.Combine(root, "tests", "Fixtures", "SentenceStudio", "Proust-odeurs.txt")).Trim();
         var source = SentenceSourceCleaner.Prepare(passage);
-        var outline = File.ReadAllText(Path.Combine(root, "tests", "Fixtures", "SentenceStudio", "Proust-odeurs-outline.txt"));
+        const string summary = "引出令人着迷的外省房间";
+        const string translation = "那是外省的一类房间……";
+        var outline = File.ReadAllText(Path.Combine(root, "tests", "Fixtures", "SentenceStudio", "Proust-odeurs-outline.txt"))
+            .Replace("0 S|引出外省房间|C’étaient de ces chambres de province",
+                $"0 S|引出外省房间|C’étaient de ces chambres de province\n=|{summary}|{translation}", StringComparison.Ordinal);
         var compact = outline.Replace("les vertus, la sagesse, les habitudes, toute une vie secrète, invisible, surabondante et morale",
             "les vertus, ~ et morale", StringComparison.Ordinal);
         var split = compact.IndexOf("2 I|", StringComparison.Ordinal);
@@ -118,7 +200,8 @@ internal static partial class Probe
         finally { finish.TrySetResult(); }
         await Until(() => stop.Visibility == Visibility.Collapsed, "Odours outline never completed.");
         await Pump();
-        Require(Math.Abs(original.VerticalOffset - readingOffset) < 2, "Completing the preview moved the source reading position.");
+        Require(Math.Abs(original.VerticalOffset - readingOffset) < 2,
+            $"Completing the preview moved the source reading position from {readingOffset} to {original.VerticalOffset}.");
         Require(!preview.IsVisible && preview.DataContext is null && provider.Requests == requests + 1 && editor.Text == source && !source.Contains("traverse52"),
             "The odours outline was not requested against the prepared source.");
         var watch = Stopwatch.StartNew();
@@ -130,6 +213,29 @@ internal static partial class Probe
         const string rootLabel = "引出外省房间";
         Require(items.Count == 26 && items.ContainsKey(rootLabel),
             "The odours outline lost branches while resolving the French text locally.");
+        var rootRow = items[rootLabel];
+        blocks.ScrollIntoView(rootRow);
+        blocks.UpdateLayout();
+        var rootContainer = (ListBoxItem)blocks.ItemContainerGenerator.ContainerFromItem(rootRow)!;
+        var card = FindCard(rootContainer) ?? throw new InvalidOperationException("The semantic card was not rendered.");
+        var tip = (ToolTip)card.ToolTip;
+        tip.PlacementTarget = card;
+        tip.IsOpen = true;
+        try
+        {
+            await Pump();
+            Require(ToolTipService.GetIsEnabled(card) && tip.Content is TextBlock { Text: translation },
+                "Hovering over a semantic card should bind the saved translation.");
+        }
+        finally { tip.IsOpen = false; }
+
+        static Border? FindCard(DependencyObject element)
+        {
+            if (element is Border { Name: "BlockCard" } match) return match;
+            for (var child = 0; child < VisualTreeHelper.GetChildrenCount(element); child++)
+                if (FindCard(VisualTreeHelper.GetChild(element, child)) is { } card) return card;
+            return null;
+        }
         string Id(string label)
         {
             var item = items.Single(pair => pair.Key == label || pair.Key.EndsWith(" › " + label, StringComparison.Ordinal)).Value;
@@ -149,8 +255,16 @@ internal static partial class Probe
         watch.Restart();
         Click(Named<Button>(view, "TreeTab"));
         view.UpdateLayout();
+        var tree = Named<ContentControl>(view, "GraphHost").Content;
+        await Until(() => GraphElements(tree).Contains(Id(rootLabel)), "The root did not appear in the tree.");
+        var rootButton = GraphNodeButton(tree, Id(rootLabel));
+        Require(rootButton.ToolTip is TextBlock { Text: translation } && rootButton.Content is StackPanel rootPanel &&
+            rootPanel.Children.OfType<TextBlock>().Any(text => text.Text == summary),
+            "The tree card is missing its summary or hover translation.");
         Console.WriteLine($"Odours reference: {items.Count} cards; expanded WPF blocks {blockCost:F1} ms, tree {watch.Elapsed.TotalMilliseconds:F1} ms.");
         var compactTree = await ExportSvg(view);
+        Require(SvgTexts(compactBlocks).Contains(summary) && SvgTexts(compactTree).Contains(summary),
+            "The static exports lost the visible long-sentence summary.");
         var cancelGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         provider.Response = new ScriptedAnalysis(source, SentenceAnalysisService.LongTaskName,
             [(Task.CompletedTask, compact[..split]), (cancelGate.Task, compact[split..])]);
@@ -179,5 +293,8 @@ internal static partial class Probe
         SetAllBranches(view, expanded: true);
         Require(provider.Requests == requests + 2 && BlockText(blocks, Id(rootLabel)).Trim(' ', '…', '.') == "C’étaient de ces chambres de province",
             "Reopening a saved outline lost its main head or requested it again.");
+        var restored = Block(blocks, Id(rootLabel));
+        Require(Read(restored, "Summary") == summary && Read(restored, "HoverText") == translation,
+            "Reopening the analysis lost the saved summary or hover translation.");
     }
 }

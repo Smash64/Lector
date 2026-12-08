@@ -23,9 +23,6 @@ internal sealed class ConversationManager(IConversationRepository repository, IA
     private readonly ResettableObservableCollection<ChatMessage> messages = [];
     private ChatConversation? active;
     private AiConnectionStatus connection;
-    private readonly ChatResponseService responses = new(provider, repository);
-    private readonly SentenceAnalysisService sentenceAnalysis = new(provider);
-    private readonly ChatTitleService titles = new(provider, repository);
     private readonly HashSet<Guid> connectedTurns = [];
     private CancellationTokenSource? generation;
     private CancellationTokenSource titleRequests = new();
@@ -41,6 +38,9 @@ internal sealed class ConversationManager(IConversationRepository repository, IA
     private bool busy;
     private string statusKey = "Chat.LocalReady";
     private Draft Composer => active is null ? newDraft : drafts[active.Id];
+    internal Func<LectorSettings, IAiProvider>? SelectAiService { get; init; }
+
+    private IAiProvider ResolveService(LectorSettings settings) => SelectAiService?.Invoke(settings) ?? provider;
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? ConversationsChanged;
@@ -114,7 +114,7 @@ internal sealed class ConversationManager(IConversationRepository repository, IA
         }
         try
         {
-            connection = await provider.GetStatusAsync(CancellationToken.None);
+            connection = await ResolveService(readSettings()).GetStatusAsync(CancellationToken.None);
         }
         catch (Exception error) { log(error); }
         Raise(nameof(PostLabel));
@@ -161,16 +161,8 @@ internal sealed class ConversationManager(IConversationRepository repository, IA
         SetStatus("Chat.Saved");
     });
 
-    public Task SetCategoryAsync(Guid id, string? category) => RunAsync(async () =>
-    {
-        await repository.SetCategoryAsync(id, category);
-        if (active is { } current && current.Id == id)
-        {
-            active = current with { Category = string.IsNullOrWhiteSpace(category) ? null : category.Trim() };
-            Raise(nameof(Active));
-        }
-        await RefreshRecentAsync();
-    });
+    internal ConversationArchive? OpenArchive() => repository is IConversationArchiveRepository categories
+        ? new(this, categories) : null;
 
     public Task ToggleArchiveAsync() => RunAsync(async () =>
     {
@@ -287,14 +279,19 @@ internal sealed class ConversationManager(IConversationRepository repository, IA
     {
         var settings = readSettings();
         var language = Localizer.Culture.Name;
+        var (model, effort) = settings.ActiveModel();
         return new(settings.ResponseLanguage ?? language, settings.TranslationLanguage ?? language,
-            settings.ModelId, settings.ReasoningEffort);
+            model, effort, settings.Service);
     }
 
     internal Task<SentenceAnalysisResult?> AnalyzeSentenceAsync(string source, SentenceAnalysisOptions options, CancellationToken ct,
         IProgress<SentenceSpinePreview> preview) =>
-        Task.Run(() => sentenceAnalysis.AnalyzeAsync(source, options.ResponseLanguage, options.TranslationLanguage,
-            options.ModelId, options.ReasoningEffort, ct, preview), ct);
+        Task.Run(() =>
+        {
+            var service = ResolveService(readSettings() with { Service = options.Service });
+            return new SentenceAnalysisService(service).AnalyzeAsync(source, options.ResponseLanguage, options.TranslationLanguage,
+                options.ModelId, options.ReasoningEffort, ct, preview);
+        }, ct);
 
     public Task SubmitQuickActionAsync(ReadingAction action, string? selectedText = null)
     {
@@ -417,6 +414,8 @@ internal sealed class ConversationManager(IConversationRepository repository, IA
         try
         {
             var preferences = readSettings();
+            var service = ResolveService(preferences);
+            var (model, effort) = preferences.ActiveModel();
             var progress = new Progress<string>(text =>
             {
                 if (ReferenceEquals(generation, request) && awaitingReply)
@@ -426,9 +425,9 @@ internal sealed class ConversationManager(IConversationRepository repository, IA
                 }
             });
             var translationLanguage = preferences.TranslationLanguage ?? (task == "explain" ? Localizer.Culture.Name : null);
-            var answer = await responses.GenerateAsync(anchor, preferences.ResponseLanguage, translationLanguage,
+            var answer = await new ChatResponseService(service, repository).GenerateAsync(anchor, preferences.ResponseLanguage, translationLanguage,
                 progress, request.Token, previouslySent: connectedTurns.ToHashSet(), task: task,
-                modelId: preferences.ModelId, reasoningEffort: preferences.ReasoningEffort);
+                modelId: model, reasoningEffort: effort);
             if (answer is null)
             {
                 retryAnchor = anchor;
@@ -454,7 +453,7 @@ internal sealed class ConversationManager(IConversationRepository repository, IA
             }
             await RefreshRecentAsync();
             if (!request.IsCancellationRequested)
-                _ = GenerateTitleAsync(anchor, answer, preferences, titleRequests.Token);
+                _ = GenerateTitleAsync(anchor, answer, service, preferences.ResponseLanguage, model, titleRequests.Token);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
@@ -467,7 +466,7 @@ internal sealed class ConversationManager(IConversationRepository repository, IA
             log(error);
             retryAnchor = anchor;
             var failure = error as ChatGptServiceException;
-            requestErrorKey = error is ChatImageUnavailableException ? "Chat.RequestImageRead" : RequestErrorResource(failure);
+            requestErrorKey = error is ChatImageUnavailableException ? "Chat.RequestImageRead" : RequestErrorResource(error);
             requestReference = LocalLogger.RequestDiagnostic(failure);
             if (RequiresSignIn(failure) || failure?.Code == "plan_not_enabled")
             {
@@ -496,7 +495,27 @@ internal sealed class ConversationManager(IConversationRepository repository, IA
                 "refresh_token_invalidated" or "refresh_token_reused"
         };
 
-    internal static string RequestErrorResource(ChatGptServiceException? error) => error?.Code switch
+    internal static string RequestErrorResource(Exception error) => error switch
+    {
+        AiProviderException external => external.Failure switch
+        {
+            AiRequestFailure.Setup => "Ai.RequestCliSetup",
+            AiRequestFailure.Credentials => "Ai.RequestCredentials",
+            AiRequestFailure.Balance => "Ai.RequestBalance",
+            AiRequestFailure.RateLimit => "Ai.RequestQuota",
+            AiRequestFailure.Model => "Chat.RequestModel",
+            AiRequestFailure.ImageUnsupported => "Ai.RequestTextOnlyOrModel",
+            AiRequestFailure.ImageTooLarge => "Chat.RequestImageSize",
+            AiRequestFailure.InvalidImage => "Ai.RequestImageInvalid",
+            AiRequestFailure.Network => "Ai.RequestNetwork",
+            AiRequestFailure.Service => "Ai.RequestService",
+            _ => "Ai.RequestInterrupted"
+        },
+        ChatGptServiceException chatGpt => ChatGptErrorResource(chatGpt),
+        _ => "Chat.RequestFailed"
+    };
+
+    private static string ChatGptErrorResource(ChatGptServiceException error) => error.Code switch
     {
         _ when RequiresSignIn(error) => "Chat.RequestSignIn",
         "plan_not_enabled" or "plan_forbidden" or "subscription_sharing_user_not_eligible" or "access_unauthorized" or
@@ -524,13 +543,12 @@ internal sealed class ConversationManager(IConversationRepository repository, IA
         _ => "Chat.RequestFailed"
     };
 
-    private async Task GenerateTitleAsync(ChatMessage firstMessage, ChatMessage answer, LectorSettings preferences,
-        CancellationToken ct)
+    private async Task GenerateTitleAsync(ChatMessage firstMessage, ChatMessage answer, IAiProvider service,
+        string? responseLanguage, string? model, CancellationToken ct)
     {
         try
         {
-            if (!await titles.TryGenerateAsync(firstMessage, answer, preferences.ResponseLanguage,
-                    preferences.ModelId, ct))
+            if (!await new ChatTitleService(service, repository).TryGenerateAsync(firstMessage, answer, responseLanguage, model, ct))
                 return;
             if (ActiveId == firstMessage.ConversationId)
             {

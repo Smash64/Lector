@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Threading;
+using Microsoft.Data.Sqlite;
 
 namespace Lector.App.SentenceStudio;
 
@@ -17,48 +18,53 @@ public partial class SentenceStudioArchive : UserControl
         public Guid? Id => Key.Id;
     }
     private sealed record CategoryChoice(Guid? Id, string Name);
-    private sealed record AnalysisRow(SentenceStudioHistory.Entry Entry, string? CategoryName)
+    private sealed record AnalysisRow(ArchiveEntry Entry, string? CategoryName)
     {
         public string Path => Entry.Path;
         public string Preview => Entry.Preview;
-        public DateTime UpdatedAt => Entry.UpdatedAt;
-        public string CategoryNote => CategoryName is null ? "" : "  ·  " + CategoryName;
     }
 
     private readonly HashSet<string> pending = new(StringComparer.OrdinalIgnoreCase);
-    private SentenceStudioHistory? history;
+    private IReadingArchive? archiveStore;
+    private CancellationTokenSource? search;
+    private HashSet<string>? textMatches;
     private IReadOnlyList<AnalysisRow> rows = [];
     private IReadOnlyList<CategoryChoice> choices = [];
     private ScopeKey scope;
-    private SentenceStudioHistory.Entry? entryToClassify;
+    private ArchiveEntry[] entriesToClassify = [];
     private Guid? categoryToRename;
     private long revision;
     private bool busy;
     private bool refreshing;
     private bool adding;
+    private bool selectingRecords;
+    private bool selecting => adding || selectingRecords;
     private bool stacked;
 
     public SentenceStudioArchive() => InitializeComponent();
 
-    internal event Func<SentenceStudioHistory.Entry, Task>? OpenRequested;
+    internal event Func<ArchiveEntry, Task>? OpenRequested;
 
-    internal Task OpenAsync(SentenceStudioHistory store)
+    internal Task OpenAsync(IReadingArchive store)
     {
-        history = store;
+        archiveStore = store;
+        ArchiveChatFilter.Visibility = store is ConversationArchive ? Visibility.Visible : Visibility.Collapsed;
         Language = XmlLanguage.GetLanguage(Localizer.Language);
         return UpdateAsync();
     }
 
+    internal Task RefreshAsync() => UpdateAsync();
+    internal void RefreshDeleteState() => RefreshSelection();
+
     internal void Close()
     {
         revision++;
-        history = null;
+        archiveStore = null;
+        search?.Cancel();
+        textMatches = null;
         busy = false;
-        entryToClassify = null;
-        ArchiveCategoryMenu.IsOpen = false;
         ArchiveCategoryEditor.Visibility = Visibility.Collapsed;
-        adding = false;
-        pending.Clear();
+        EndSelection();
         rows = [];
         choices = [];
         refreshing = true;
@@ -85,20 +91,21 @@ public partial class SentenceStudioArchive : UserControl
             return true;
         }
 
-        if (adding && !busy)
+        if (selecting && !busy)
         {
-            StopAdding();
+            var target = SelectionButton();
+            EndSelection();
             RefreshEntries();
-            ArchiveAddButton.Focus();
+            target.Focus();
             return true;
         }
 
         return false;
     }
 
-    private async Task UpdateAsync(Func<SentenceStudioHistory, Task<ScopeKey?>>? change = null, Action? onSuccess = null)
+    private async Task UpdateAsync(Func<IReadingArchive, Task<ScopeKey?>>? change = null, Action? onSuccess = null)
     {
-        if (busy || history is not { } store)
+        if (busy || archiveStore is not { } store)
             return;
 
         var version = revision;
@@ -119,10 +126,19 @@ public partial class SentenceStudioArchive : UserControl
             if (revision == version)
                 SetNotice("Studio.ArchiveInvalidCategory");
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or SqliteException)
         {
+            if (revision == version && selectingRecords && change is not null)
+            {
+                try
+                {
+                    var archive = await store.ListArchiveAsync();
+                    if (revision == version) ShowArchive(archive, scope);
+                }
+                catch (Exception readError) when (readError is IOException or UnauthorizedAccessException or JsonException or SqliteException) { }
+            }
             if (revision == version)
-                SetNotice(change is null ? "Studio.HistoryReadFailed" : "Studio.ArchiveWriteFailed");
+                SetNotice(change is null ? "Studio.ArchiveReadFailed" : "Studio.ArchiveWriteFailed");
         }
         finally
         {
@@ -134,14 +150,14 @@ public partial class SentenceStudioArchive : UserControl
         }
     }
 
-    private void ShowArchive(SentenceStudioHistory.Archive archive, ScopeKey requestedScope)
+    private void ShowArchive(ArchiveSnapshot archive, ScopeKey requestedScope)
     {
         var categories = archive.Categories.ToDictionary(category => category.Id, category => category.Name);
         var counts = archive.Entries.CountBy(entry => entry.CategoryId.GetValueOrDefault()).ToDictionary();
         var unclassified = Localizer.Text("Studio.ArchiveUnclassified");
         var folders = new List<FolderRow>
         {
-            new(default, Localizer.Text("Studio.ArchiveAll"), archive.Entries.Count),
+            new(default, Localizer.Text(archiveStore is ConversationArchive ? "Main.BackToChats" : "Studio.ArchiveAll"), archive.Entries.Count),
             new(new(null, Uncategorized: true), unclassified, counts.GetValueOrDefault(Guid.Empty))
         };
         var targets = new List<CategoryChoice> { new(null, unclassified) };
@@ -154,6 +170,7 @@ public partial class SentenceStudioArchive : UserControl
         choices = targets;
         rows = archive.Entries.Select(entry => new AnalysisRow(entry,
             entry.CategoryId is { } id ? categories.GetValueOrDefault(id) : null)).ToArray();
+        pending.IntersectWith(rows.Select(row => row.Path));
         var selected = folders.FirstOrDefault(folder => folder.Key == requestedScope) ?? folders[0];
         scope = selected.Key;
         refreshing = true;
@@ -168,16 +185,18 @@ public partial class SentenceStudioArchive : UserControl
 
     private void RefreshEntries()
     {
-        if (history is null || refreshing || ArchiveEntries is null)
+        if (archiveStore is null || refreshing || ArchiveEntries is null)
             return;
 
         var namedCategory = scope.Id.HasValue;
-        var actions = namedCategory && !adding ? Visibility.Visible : Visibility.Collapsed;
+        var actions = namedCategory && !selecting ? Visibility.Visible : Visibility.Collapsed;
         RenameArchiveCategoryButton.Visibility = actions;
         DeleteArchiveCategoryButton.Visibility = actions;
         ArchiveAddButton.Visibility = actions;
+        ArchiveSelectButton.Visibility = selecting ? Visibility.Collapsed : Visibility.Visible;
+        ArchiveRecordActions.Visibility = selectingRecords ? Visibility.Visible : Visibility.Collapsed;
         ArchiveSelectionControls.Visibility = adding ? Visibility.Visible : Visibility.Collapsed;
-        ArchiveEntries.ItemTemplate = (DataTemplate)Resources[adding ? "ArchiveCandidate" : "ArchiveRecord"];
+        ArchiveEntries.ItemTemplate = (DataTemplate)Resources[selecting ? "ArchiveCandidate" : "ArchiveRecord"];
         ArchiveScopeHeading.Text = ArchiveFolders.SelectedItem is FolderRow folder
             ? adding ? Localizer.Text("Studio.ArchiveAddTo", folder.Name) : folder.Name
             : Localizer.Text("Studio.ArchiveAll");
@@ -188,12 +207,15 @@ public partial class SentenceStudioArchive : UserControl
         const CompareOptions ignore = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
         var visible = text.Length == 0 ? candidates : candidates.Where(row =>
             compare.IndexOf(row.Preview, text, ignore) >= 0 ||
+            textMatches?.Contains(row.Path) == true ||
+            (row.Entry.Excerpt is { } preview && compare.IndexOf(preview, text, ignore) >= 0) ||
             (row.CategoryName is { } category && compare.IndexOf(category, text, ignore) >= 0)).ToArray();
         refreshing = true;
         try
         {
             ArchiveEntries.ItemsSource = visible;
-            if (adding && pending.Count > 0)
+            ArchiveSelectButton.IsEnabled = visible.Length > 0;
+            if (selecting && pending.Count > 0)
                 foreach (var row in visible.Where(row => pending.Contains(row.Path)))
                     ArchiveEntries.SelectedItems.Add(row);
         }
@@ -206,11 +228,11 @@ public partial class SentenceStudioArchive : UserControl
 
     private IEnumerable<AnalysisRow> FilterScope()
     {
-        if (adding)
-            return rows.Where(row => row.Entry.CategoryId != scope.Id);
-        if (scope.Id is { } category)
-            return rows.Where(row => row.Entry.CategoryId == category);
-        return scope.Uncategorized ? rows.Where(row => row.Entry.CategoryId is null) : rows;
+        var filtered = archiveStore is ConversationArchive && ArchiveChatFilter.SelectedIndex is 1 or 2
+            ? rows.Where(row => row.Entry.IsArchived == (ArchiveChatFilter.SelectedIndex == 2)) : rows;
+        if (adding) return filtered.Where(row => row.Entry.CategoryId != scope.Id);
+        if (scope.Id is { } category) return filtered.Where(row => row.Entry.CategoryId == category);
+        return scope.Uncategorized ? filtered.Where(row => row.Entry.CategoryId is null) : filtered;
     }
 
     private void RefreshSelection()
@@ -219,6 +241,14 @@ public partial class SentenceStudioArchive : UserControl
         ArchiveAddSelectedButton.Content = pending.Count == 0
             ? Localizer.Text("Studio.ArchiveAddSelected")
             : Localizer.Text("Studio.ArchiveSelectionCount", pending.Count);
+        var selectedCount = ArchiveEntries.SelectedItems.Count;
+        ArchiveSelectAllButton.IsEnabled = selectingRecords && ArchiveEntries.Items.Count > 0;
+        ArchiveClassifySelectedButton.IsEnabled = selectingRecords && selectedCount > 0;
+        ArchiveDeleteSelectedButton.IsEnabled = selectingRecords && selectedCount > 0 &&
+            (archiveStore is not ConversationArchive chats || chats.CanDelete);
+        ArchiveDeleteSelectedButton.Content = selectedCount == 0
+            ? Localizer.Text("Studio.ArchiveDeleteEntries")
+            : Localizer.Text("Studio.ArchiveDeleteCount", selectedCount);
     }
 
     private void SetNotice(string? key)
@@ -233,16 +263,47 @@ public partial class SentenceStudioArchive : UserControl
         if (refreshing || ArchiveFolders.SelectedItem is not FolderRow folder)
             return;
         scope = folder.Key;
-        StopAdding();
+        EndSelection();
         CloseCategoryEditor(restoreFocus: false);
         RefreshEntries();
     }
 
-    private void Search_Changed(object sender, TextChangedEventArgs e) => RefreshEntries();
+    private async void Search_Changed(object sender, TextChangedEventArgs e)
+    {
+        search?.Cancel();
+        textMatches = null;
+        if (selectingRecords) pending.Clear();
+        RefreshEntries();
+        if (refreshing || archiveStore is not ConversationArchive chats || ArchiveSearch.Text.Trim() is not { Length: > 0 } query)
+            return;
+        using var request = new CancellationTokenSource();
+        search = request;
+        try
+        {
+            await Task.Delay(170, request.Token);
+            var matches = await chats.SearchAsync(query, request.Token);
+            if (request.IsCancellationRequested) return;
+            textMatches = matches;
+            RefreshEntries();
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or SqliteException)
+        {
+            if (!request.IsCancellationRequested) SetNotice("Studio.ArchiveReadFailed");
+        }
+        finally { if (ReferenceEquals(search, request)) search = null; }
+    }
+
+    private void ChatFilter_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (archiveStore is not ConversationArchive) return;
+        if (selectingRecords) pending.Clear();
+        RefreshEntries();
+    }
 
     private void Entry_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (refreshing || !adding)
+        if (refreshing || !selecting)
             return;
         foreach (var row in e.RemovedItems.OfType<AnalysisRow>())
             pending.Remove(row.Path);
@@ -263,17 +324,46 @@ public partial class SentenceStudioArchive : UserControl
         ArchiveEntries.Focus();
     }
 
-    private void StopAdding()
+    private void EndSelection()
     {
-        adding = false;
+        CloseCategoryMenu(restoreFocus: false);
+        adding = selectingRecords = false;
         pending.Clear();
     }
 
-    private void CancelAdding_Click(object sender, RoutedEventArgs e)
+    private void CancelSelection_Click(object sender, RoutedEventArgs e)
     {
-        StopAdding();
+        var target = SelectionButton();
+        EndSelection();
         RefreshEntries();
-        ArchiveAddButton.Focus();
+        target.Focus();
+    }
+
+    private Button SelectionButton() => selectingRecords ? ArchiveSelectButton : ArchiveAddButton;
+
+    private void SelectRecords_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy || selecting) return;
+        CloseCategoryEditor(restoreFocus: false);
+        selectingRecords = true;
+        pending.Clear();
+        RefreshEntries();
+        ArchiveEntries.Focus();
+    }
+
+    private void SelectAll_Click(object sender, RoutedEventArgs e) => ArchiveEntries.SelectAll();
+
+    private async void DeleteSelected_Click(object sender, RoutedEventArgs e)
+    {
+        var entries = ArchiveEntries.SelectedItems.OfType<AnalysisRow>().Select(row => row.Entry).ToArray();
+        if (!selectingRecords || busy || entries.Length == 0 || Window.GetWindow(this) is not { } owner ||
+            LocalizedDialog.Choose(owner, "Studio.ArchiveDeleteEntries", Localizer.Text("Studio.ArchiveDeleteEntryConfirm", entries.Length),
+                destructive: true, "Studio.ArchiveDeleteEntries", "Common.Cancel") != 0) return;
+        await UpdateAsync(async store =>
+        {
+            await store.DeleteManyAsync(entries);
+            return null;
+        }, EndSelection);
     }
 
     private async void AddSelected_Click(object sender, RoutedEventArgs e)
@@ -282,31 +372,31 @@ public partial class SentenceStudioArchive : UserControl
             return;
 
         var entries = rows.Where(row => pending.Contains(row.Path)).Select(row => row.Entry).ToArray();
-        await UpdateAsync(async store =>
-        {
-            await store.SetCategoryAsync(entries, category);
-            return new ScopeKey(category);
-        }, StopAdding);
+        await MoveEntriesAsync(entries, category);
     }
 
     private async void OpenEntry_Click(object sender, RoutedEventArgs e)
     {
-        if (!busy && !adding && sender is Button { DataContext: AnalysisRow row } && OpenRequested is { } open)
+        if (!busy && !selecting && sender is Button { DataContext: AnalysisRow row } && OpenRequested is { } open)
             await open(row.Entry);
     }
 
-    private void ClassifyEntry_Click(object sender, RoutedEventArgs e)
+    private void ClassifySelected_Click(object sender, RoutedEventArgs e)
     {
-        if (busy || adding || sender is not Button { DataContext: AnalysisRow row } anchor)
+        if (busy || !selectingRecords || ArchiveEntries.SelectedItems.Count == 0)
             return;
-        entryToClassify = row.Entry;
-        ArchiveCategoryMenu.PlacementTarget = anchor;
+
+        var entries = ArchiveEntries.SelectedItems.Cast<AnalysisRow>().Select(row => row.Entry).ToArray();
+        entriesToClassify = entries;
+        var firstCategory = entries[0].CategoryId;
+        ArchiveCategoryMenu.PlacementTarget = ArchiveClassifySelectedButton;
         ArchiveCategoryChoices.ItemsSource = choices;
-        ArchiveCategoryChoices.SelectedItem = choices.FirstOrDefault(choice => choice.Id == row.Entry.CategoryId);
+        ArchiveCategoryChoices.SelectedItem = entries.All(entry => entry.CategoryId == firstCategory)
+            ? choices.FirstOrDefault(choice => choice.Id == firstCategory) : null;
         ArchiveCategoryMenu.IsOpen = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
         {
-            if (!ArchiveCategoryMenu.IsOpen || entryToClassify != row.Entry)
+            if (!ArchiveCategoryMenu.IsOpen || entriesToClassify != entries)
                 return;
             if (ArchiveCategoryChoices.SelectedItem is { } item)
                 ArchiveCategoryChoices.ScrollIntoView(item);
@@ -314,25 +404,28 @@ public partial class SentenceStudioArchive : UserControl
         }));
     }
 
-    private async void ChooseEntryCategory_Click(object sender, RoutedEventArgs e)
+    private async void ChooseCategory_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: CategoryChoice choice })
-            await SetEntryCategoryAsync(choice);
+            await ClassifyEntriesAsync(choice);
     }
 
-    private async Task SetEntryCategoryAsync(CategoryChoice choice)
+    private async Task ClassifyEntriesAsync(CategoryChoice choice)
     {
-        if (entryToClassify is not { } entry)
+        if (busy || !selectingRecords || !ArchiveCategoryMenu.IsOpen || entriesToClassify.Length == 0)
             return;
+        var entries = entriesToClassify;
         CloseCategoryMenu(restoreFocus: true);
-        if (entry.CategoryId == choice.Id)
-            return;
-        await UpdateAsync(async store =>
-        {
-            await store.SetCategoryAsync([entry], choice.Id);
-            return null;
-        });
+        if (entries.Any(entry => entry.CategoryId != choice.Id))
+            await MoveEntriesAsync(entries, choice.Id);
     }
+
+    private Task MoveEntriesAsync(IReadOnlyList<ArchiveEntry> entries, Guid? category) =>
+        UpdateAsync(async store =>
+        {
+            await store.SetCategoryAsync(entries, category);
+            return null;
+        }, EndSelection);
 
     private async void CategoryMenu_PreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -345,7 +438,7 @@ public partial class SentenceStudioArchive : UserControl
             ArchiveCategoryChoices.SelectedItem is CategoryChoice choice)
         {
             e.Handled = true;
-            await SetEntryCategoryAsync(choice);
+            await ClassifyEntriesAsync(choice);
         }
     }
 
@@ -361,7 +454,7 @@ public partial class SentenceStudioArchive : UserControl
     {
         ArchiveCategoryMenu.PlacementTarget = null;
         ArchiveCategoryChoices.ItemsSource = null;
-        entryToClassify = null;
+        entriesToClassify = [];
     }
 
     private void NewCategory_Click(object sender, RoutedEventArgs e) => OpenCategoryEditor(null, "");
@@ -374,9 +467,9 @@ public partial class SentenceStudioArchive : UserControl
 
     private void OpenCategoryEditor(Guid? category, string name)
     {
-        if (adding)
+        if (selecting)
         {
-            StopAdding();
+            EndSelection();
             RefreshEntries();
         }
 

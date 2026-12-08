@@ -31,7 +31,7 @@
     <s:String x:Key="Settings.SiwcFailed">Could not update the ChatGPT connection. Check your network and try again.</s:String>
     <s:String x:Key="Settings.SiwcPlanRequired">Allow ChatGPT plan usage in the browser authorization to get replies in LECTOR.</s:String>
     <s:String x:Key="Settings.SiwcRevocationPending">Disconnected on this device. Open ChatGPT usage settings to review the remaining access.</s:String>
-    <s:String x:Key="Settings.DefaultModel">Default ChatGPT model</s:String>
+    <s:String x:Key="Settings.DefaultModel">Default model</s:String>
     <s:String x:Key="Settings.ModelAutomatic">Automatic</s:String>
     <s:String x:Key="Settings.ModelUnavailable">{0} (unavailable on this account)</s:String>
     <s:String x:Key="Settings.ReplyEffort">Reply speed and reasoning</s:String>
@@ -61,15 +61,8 @@
     <s:String x:Key="Main.DetailedChatCards">Detailed view</s:String>
     <s:String x:Key="Main.NoChats">Conversations appear here after you save the first message.</s:String>
     <s:String x:Key="Main.EmptyChatCard">No messages yet</s:String>
-    <s:String x:Key="Main.ChatCategory">Conversation category</s:String>
-    <s:String x:Key="Main.UncategorizedChats">Uncategorized</s:String>
-    <s:String x:Key="Main.SetChatCategory">Set category…</s:String>
-    <s:String x:Key="Main.RemoveChatCategory">Clear category</s:String>
-    <s:String x:Key="Main.NoChatsInCategory">No conversations in this category.</s:String>
-    <s:String x:Key="Main.ChatCategoryHint">Choose a category or type a new name. Leave the name blank to clear the category.</s:String>
-    <s:String x:Key="Main.ChooseChatCategory">Choose an existing category</s:String>
     <s:String x:Key="Settings.Appearance">Appearance and language</s:String>
-    <s:String x:Key="Settings.ChatFontSize">Chat text size</s:String>
+    <s:String x:Key="Settings.ChatFontSize">Text size</s:String>
     <s:String x:Key="Settings.InterfaceLanguage">Interface Language</s:String>
     <s:String x:Key="Settings.ResponseLanguage">AI Response Language</s:String>
     <s:String x:Key="Settings.TranslationLanguage">Translation Target Language</s:String>

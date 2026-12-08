@@ -126,9 +126,9 @@
         ToolTip="{DynamicResource Main.Chats}" AutomationProperties.Name="{DynamicResource Main.Chats}">
         <StackPanel Orientation="Horizontal" Margin="5,0"><Path Style="{StaticResource LineIcon}" Data="{StaticResource Icon.Chats}" Margin="0,0,5,0"/><TextBlock VerticalAlignment="Center" Text="{DynamicResource Main.Chats}"/></StackPanel>
     </ToggleButton>
-<ToggleButton x:Name="HistoryTab" Tag="History" Style="{StaticResource NavButton}" Click="Navigate_Click"
-        ToolTip="{DynamicResource Main.History}" AutomationProperties.Name="{DynamicResource Main.History}">
-        <StackPanel Orientation="Horizontal" Margin="5,0"><Path Style="{StaticResource LineIcon}" Data="{StaticResource Icon.History}" Margin="0,0,5,0"/><TextBlock VerticalAlignment="Center" Text="{DynamicResource Main.History}"/></StackPanel>
+<ToggleButton x:Name="ArchiveTab" Tag="Archive" Style="{StaticResource NavButton}" Click="Navigate_Click"
+        ToolTip="{DynamicResource Main.ChatArchive}" AutomationProperties.Name="{DynamicResource Main.ChatArchive}">
+        <StackPanel Orientation="Horizontal" Margin="5,0"><Path Style="{StaticResource LineIcon}" Data="M3,7 L9,7 11,9 21,9 21,20 3,20 Z M3,7 L3,5 10,5 12,7 20,7 20,9" Margin="0,0,5,0"/><TextBlock VerticalAlignment="Center" Text="{DynamicResource Main.ChatArchive}"/></StackPanel>
     </ToggleButton>
 <ToggleButton x:Name="SettingsTab" Tag="Settings" Style="{StaticResource NavButton}" Click="Navigate_Click"
         ToolTip="{DynamicResource Main.Settings}" AutomationProperties.Name="{DynamicResource Main.Settings}">
@@ -148,9 +148,6 @@
                         <WrapPanel Margin="0,0,10,0" VerticalAlignment="Center">
                             <TextBlock Text="{DynamicResource Main.Chats}" FontSize="26" FontWeight="SemiBold"
                                        Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <ComboBox x:Name="ChatCategoryFilter" DisplayMemberPath="Label" MinWidth="130" MaxWidth="192"
-                                      VerticalAlignment="Center" SelectionChanged="ChatCategoryFilter_Changed"
-                                      ToolTip="{DynamicResource Main.ChatCategory}" AutomationProperties.Name="{DynamicResource Main.ChatCategory}"/>
                         </WrapPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
                             <TextBlock x:Name="ChatSelectionCount" Visibility="Collapsed" VerticalAlignment="Center"
@@ -202,12 +199,6 @@
                                                 <MenuItem Header="{DynamicResource Chat.Rename}" Click="RenameCard_Click">
                                                     <MenuItem.Icon><Path Style="{StaticResource ConversationMenuGlyph}" Data="M 3 13 L 4 9 L 11 2 L 14 5 L 7 12 Z M 9 4 L 12 7"/></MenuItem.Icon>
                                                 </MenuItem>
-                                                <MenuItem Header="{DynamicResource Main.SetChatCategory}" Click="SetCardCategory_Click">
-                                                    <MenuItem.Icon><Path Style="{StaticResource ConversationMenuGlyph}" Data="M 2 2 H 8 L 14 8 L 8 14 L 2 8 Z M 5 5 H 5.1"/></MenuItem.Icon>
-                                                </MenuItem>
-                                                <MenuItem Header="{DynamicResource Main.RemoveChatCategory}" Tag="RemoveCategory" Click="RemoveCardCategory_Click">
-                                                    <MenuItem.Icon><Path Style="{StaticResource ConversationMenuGlyph}" Data="M 2 2 H 8 L 14 8 L 8 14 L 2 8 Z M 6 8 H 10"/></MenuItem.Icon>
-                                                </MenuItem>
                                                 <Separator/>
                                                 <MenuItem Header="{DynamicResource Main.CompactChatCards}" Tag="Compact"
                                                           IsCheckable="True" Click="ChatCardMode_Click"/>
@@ -225,8 +216,6 @@
                                                                Foreground="{DynamicResource Muted}" Margin="0,6,0,0" Height="42"/>
                                                     <DockPanel Margin="0,7,0,0">
                                                         <TextBlock DockPanel.Dock="Left" Text="{Binding Updated}" Foreground="{DynamicResource Muted}" FontSize="11"/>
-                                                        <TextBlock Text="{Binding Category}" Foreground="{DynamicResource Muted}" FontSize="11"
-                                                                   TextTrimming="CharacterEllipsis" Margin="8,0,0,0"/>
                                                     </DockPanel>
                                                 </StackPanel>
                                             </StackPanel>
@@ -261,37 +250,8 @@
                     <app:ChatSurface x:Name="Chat"/>
                 </DockPanel>
             </Grid>
-            <DockPanel x:Name="HistoryPage" Visibility="Collapsed">
-                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                    <TextBlock Text="{DynamicResource Main.History}" FontSize="26" FontWeight="SemiBold" Margin="0,0,0,10"/>
-                    <TextBlock Text="{DynamicResource Chat.Search}" Margin="0,0,0,3"/>
-                    <DockPanel>
-                        <ComboBox x:Name="HistoryFilter" SelectedIndex="0" DockPanel.Dock="Right" MinWidth="130" Margin="8,0,0,0"
-                                  SelectionChanged="HistoryFilter_Changed" AutomationProperties.Name="{DynamicResource Chat.Filter}">
-                            <ComboBoxItem Content="{DynamicResource Chat.Active}"/><ComboBoxItem Content="{DynamicResource Chat.Archived}"/>
-                            <ComboBoxItem Content="{DynamicResource Chat.All}"/>
-                        </ComboBox>
-                        <TextBox x:Name="HistorySearch" TextChanged="HistorySearch_Changed" AutomationProperties.Name="{DynamicResource Chat.Search}"/>
-                    </DockPanel>
-                </StackPanel>
-                <Button DockPanel.Dock="Bottom" x:Name="OpenHistoryButton" Content="{DynamicResource Chat.Open}" Click="OpenHistory_Click"
-                        IsEnabled="False" HorizontalAlignment="Right" Margin="0,9,0,0"/>
-                <Border Style="{DynamicResource Card}" Padding="0">
-                    <Grid>
-                        <TextBlock x:Name="HistoryEmpty" Text="{DynamicResource Chat.NoResults}" IsHitTestVisible="False"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
-                        <ListBox x:Name="HistoryList" BorderThickness="0" Background="Transparent" MouseDoubleClick="History_Open"
-                                 KeyDown="History_KeyDown" SelectionChanged="HistorySelection_Changed"
-                                 AutomationProperties.Name="{DynamicResource Main.History}">
-                            <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="8,4">
-                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                <WrapPanel><TextBlock Text="{Binding Updated}" Foreground="{DynamicResource Muted}" Margin="0,0,7,0"/>
-                                    <TextBlock Text="{Binding State}" Foreground="{DynamicResource Muted}"/></WrapPanel>
-                            </StackPanel></DataTemplate></ListBox.ItemTemplate>
-                        </ListBox>
-                    </Grid>
-                </Border>
-            </DockPanel>
+            <ContentControl x:Name="ConversationArchiveHost" Visibility="Collapsed"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
         </Grid>
     </DockPanel>
     <ContentControl x:Name="SentenceStudioHost" Visibility="Collapsed"

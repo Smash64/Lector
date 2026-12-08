@@ -125,7 +125,8 @@ internal static partial class Probe
             Nodes =
             [
                 Node("root", null, SyntaxNodeType.Sentence, source),
-                Node("aside", "root", SyntaxNodeType.SubordinateClause, aside),
+                Node("aside", "root", SyntaxNodeType.SubordinateClause, aside) with
+                    { Summary = "她说好的时候", Translation = "当她说「好」时……" },
                 Node("first", "aside", SyntaxNodeType.DirectObject, "oui"),
                 Node("main", "root", SyntaxNodeType.MainClause, main),
                 Node("second", "main", SyntaxNodeType.DirectObject, "oui", from: source.IndexOf(main, StringComparison.Ordinal)),
@@ -340,11 +341,19 @@ internal static partial class Probe
                 'Export did not restore tree mode with focused scope');
             await waitFor(() => card('aside', '#tree')?.classList.contains('selected'), 'Export lost selected tree node');
             assert(highlighted()?.textContent === 'Quand elle dit « oui »', 'Export lost the original highlight');
+            const checkNotes = pane => card('aside', pane).querySelector('.card-summary')?.textContent === '她说好的时候' &&
+                card('aside', pane).querySelector('.card-choice').title === '当她说「好」时……';
+            assert(checkNotes('#tree'), 'The tree did not include offline summary and hover translation');
+            assert(card('aside', '#tree').querySelector('.card-label .branch-number')?.textContent.trim() === '[1]',
+                'The offline tree lost the visible child number');
 
             key('Escape');
             await waitFor(() => $('#focus').getAttribute('aria-pressed') === 'false', 'Escape did not clear focus');
             click('#show-blocks');
             await waitFor(() => count('#blocks') === 3, 'Semantic view lost the expanded level');
+            assert(checkNotes('#blocks'), 'Semantic cards lost the summary or hover translation');
+            assert(card('root').querySelector('.card-text .branch-number')?.textContent.trim() === '[1]',
+                'The offline parent text lost the inline child reference');
             disclosure('aside');
             await waitFor(() => count('#blocks') === 4 && card('first'), 'Branch disclosed more or less than one level');
             key('ArrowRight', true);

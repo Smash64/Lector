@@ -18,15 +18,18 @@
     const nodes = [];
     const children = data.nodes.map(() => []);
     const roots = [];
+    const junctions = new Set(data.junctions || []);
+    const modifierGroups = new Set(data.modifierGroups || []);
 
-    data.nodes.forEach(([parent, start, length, type, label, excerpt, explanation], id) => {
+    data.nodes.forEach(([parent, start, length, type, label, excerpt, explanation, summary, translation], id) => {
         const parentId = parent < 0 ? null : parent;
         const depth = parentId === null ? 0 : nodes[parentId].depth + 1;
-        nodes.push({ id, parentId, start, length, type, label, excerpt, explanation, depth, span: [start, length] });
+        const level = parentId === null ? 0 : nodes[parentId].level + (junctions.has(parentId) ? 0 : 1);
+        nodes.push({ id, parentId, start, length, type, label, excerpt, explanation, summary, translation, depth, level, span: [start, length] });
         (parentId === null ? roots : children[parentId]).push(id);
     });
 
-    const specificity = [...nodes].sort((a, b) => a.length - b.length || b.depth - a.depth);
+    const specificity = nodes.filter(node => !junctions.has(node.id)).sort((a, b) => a.length - b.length || b.depth - a.depth);
     const opened = new Set(data.opened);
     const closed = new Set(data.closed);
     let depth = data.depth;
@@ -61,7 +64,8 @@
     const sameRange = (first, second) => first === second ||
         (first != null && second != null && first[0] === second[0] && first[1] === second[1]);
     const inFocus = span => !focus || contains(focus, span) || contains(span, focus);
-    const byDepth = node => depth !== null ? node.depth <= depth : node.depth <= 2 && initialTypes.has(node.type);
+    const byDepth = node => depth !== null ? node.level <= depth :
+        node.level === node.depth && node.depth <= 2 && initialTypes.has(node.type);
 
     function updateVisible() {
         const list = [];
@@ -70,7 +74,7 @@
             if ((!locallyVisible && !byDepth(node)) || !inFocus(node.span)) return;
             list.push(node);
             if (closed.has(id)) return;
-            for (const child of children[id]) visit(child, opened.has(id));
+            for (const child of children[id]) visit(child, junctions.has(id) || opened.has(id));
         }
 
         for (const id of roots) visit(id, true);
@@ -84,9 +88,10 @@
         let deepest = 0;
         let shallowest = Infinity;
         for (const node of visible) {
-            deepest = Math.max(deepest, node.depth);
-            if (node.depth < shallowest && children[node.id].some(id => inFocus(nodes[id].span) && !shown.has(id))) {
-                shallowest = node.depth;
+            if (junctions.has(node.id)) continue;
+            deepest = Math.max(deepest, node.level);
+            if (node.level < shallowest && children[node.id].some(id => inFocus(nodes[id].span) && !shown.has(id))) {
+                shallowest = node.level;
             }
         }
         const mixed = shallowest < deepest;
@@ -109,7 +114,7 @@
     }
 
     function toggleBranch(id) {
-        if (!children[id].length) return;
+        if (!children[id].length || junctions.has(id)) return;
         if (expanded.has(id)) {
             opened.delete(id);
             closed.add(id);
@@ -128,20 +133,50 @@
         card.className = "card";
         card.dataset.node = node.id;
         card.dataset.type = node.type;
-        card.style.setProperty("--indent", String(Math.min(node.depth, 8)));
+        card.style.setProperty("--indent", String(Math.min(node.level, 8)));
+        if (junctions.has(node.id)) {
+            card.classList.add("branch-junction");
+            card.setAttribute("aria-hidden", "true");
+            return card;
+        }
 
         const choice = document.createElement("button");
         choice.type = "button";
         choice.className = "card-choice";
         choice.setAttribute("aria-pressed", "false");
-        if (node.explanation) choice.title = node.explanation;
+        const hint = node.translation || node.explanation;
+        if (hint) choice.title = hint;
         const label = document.createElement("span");
         label.className = "card-label";
-        label.textContent = node.label;
+        if (node.parentId !== null && !junctions.has(node.parentId)) {
+            const siblings = children[node.parentId].filter(id => shown.has(id));
+            label.append(branchNumber(siblings.indexOf(node.id) + 1));
+        }
+        label.append(node.label);
+        choice.append(label);
+        if (node.summary) {
+            const summary = document.createElement("span");
+            summary.className = "card-summary";
+            summary.textContent = node.summary;
+            choice.append(summary);
+        }
         const text = document.createElement("span");
         text.className = "card-text";
-        text.textContent = isExpanded && node.excerpt ? node.excerpt : slice(node.span);
-        choice.append(label, text);
+        const body = (isExpanded || modifierGroups.has(node.id)) && node.excerpt ? node.excerpt : slice(node.span);
+        const offsets = data.branchMarks?.[node.id];
+        if (isExpanded && offsets) {
+            const visibleChildren = children[node.id].map((id, index) => ({ id, locations: offsets[index] || [] }))
+                .filter(item => shown.has(item.id))
+                .flatMap((item, index) => item.locations.map(([offset, remove]) => ({ offset, remove, number: index + 1 })))
+                .sort((first, second) => first.offset - second.offset);
+            let cursor = 0;
+            for (const { offset, remove, number } of visibleChildren) {
+                text.append(body.slice(cursor, offset), branchNumber(number));
+                cursor = Math.max(cursor, offset + remove);
+            }
+            text.append(body.slice(cursor));
+        } else text.textContent = body;
+        choice.append(text);
         card.append(choice);
 
         if (hasChildren) {
@@ -156,6 +191,13 @@
             card.append(disclosure);
         }
         return card;
+    }
+
+    function branchNumber(number) {
+        const marker = document.createElement("span");
+        marker.className = "branch-number";
+        marker.textContent = " [" + number + "] ";
+        return marker;
     }
 
     function showSelection(reveal) {
@@ -219,7 +261,7 @@
         byId("next").disabled = adjacent.next === null;
         const all = byId("toggle-all");
         const allVisible = visible.length === nodes.filter(node => inFocus(node.span)).length;
-        all.disabled = !nodes.some(node => node.parentId !== null && inFocus(node.span));
+        all.disabled = !nodes.some(node => node.parentId !== null && !junctions.has(node.parentId) && inFocus(node.span));
         all.setAttribute("aria-pressed", String(allVisible));
         const glyph = all.querySelector("[data-glyph]");
         if (glyph) glyph.textContent = allVisible ? "⊟" : "⊞";
@@ -301,7 +343,7 @@
     }
 
     function chooseCard(id) {
-        if (!nodes[id]) return;
+        if (!nodes[id] || junctions.has(id)) return;
         const browserSelection = window.getSelection();
         if (browserSelection?.anchorNode && sourcePane.contains(browserSelection.anchorNode)) browserSelection.removeAllRanges();
         choose(id, nodes[id].span, false);
@@ -515,7 +557,8 @@
             const direction = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
             const id = event.target.closest("[data-node]")?.dataset.node;
             if (!direction || id === undefined) return;
-            const adjacent = visible[visible.findIndex(node => node.id === Number(id)) + direction];
+            const cards = visible.filter(node => !junctions.has(node.id));
+            const adjacent = cards[cards.findIndex(node => node.id === Number(id)) + direction];
             if (!adjacent) return;
             event.preventDefault();
             chooseCard(adjacent.id);
@@ -566,7 +609,7 @@
     byId("copy-selection").onclick = () => copy(selection && slice(selection));
     byId("copy-explanation").onclick = () => copy(nodes[selected]?.explanation);
     byId("copy-structure").onclick = () => copy(nodes.map(node =>
-        "  ".repeat(Math.min(node.depth, 12)) + "- " + node.label + " " + slice(node.span)).join("\n"));
+        junctions.has(node.id) ? "" : "  ".repeat(Math.min(node.level, 12)) + "- " + node.label + " " + slice(node.span)).filter(Boolean).join("\n"));
     const print = byId("print");
     if (print) print.onclick = () => {
         const menu = print.closest("details");

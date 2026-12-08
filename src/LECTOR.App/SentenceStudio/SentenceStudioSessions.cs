@@ -19,7 +19,7 @@ internal sealed class SentenceStudioSessions(string dataDirectory) : IDisposable
 
     internal bool IsOpen(Window window) => activeHost?.Window == window;
 
-    internal Task<IReadOnlyList<SentenceStudioHistory.Entry>> ListRecentAsync(int count, CancellationToken ct) =>
+    internal Task<IReadOnlyList<ArchiveEntry>> ListRecentAsync(int count, CancellationToken ct) =>
         history.ListRecentAsync(count, ct);
 
     internal SentenceStudioWorkspace Show(Window window, FrameworkElement navigation, ContentControl slot,

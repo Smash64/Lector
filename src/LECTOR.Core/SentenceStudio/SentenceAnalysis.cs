@@ -59,7 +59,12 @@ public sealed record SyntaxNode(string Id, TextSpan Span, SyntaxNodeType NodeTyp
     public string Label { get; init; } = "";
     // Source-aligned grammatical spine shown when this node's children are visible.
     public string? Head { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsJunction { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsModifierGroup { get; init; }
     public string? Explanation { get; init; }
+    public string? Summary { get; init; }
     public string? Translation { get; init; }
     public int Depth { get; init; }
     public double? Confidence { get; init; }

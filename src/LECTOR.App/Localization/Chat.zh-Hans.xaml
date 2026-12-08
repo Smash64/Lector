@@ -3,7 +3,7 @@
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
     <sys:String x:Key="Main.Chats">会话</sys:String>
     <sys:String x:Key="Main.Capture">捕获</sys:String>
-    <sys:String x:Key="Main.History">历史</sys:String>
+    <sys:String x:Key="Main.ChatArchive">档案</sys:String>
     <sys:String x:Key="Main.Settings">设置</sys:String>
     <sys:String x:Key="Main.CaptureDescription">框选屏幕区域后，截图会直接进入会话草稿。使用「提取文字」可以在本机识别并校对文字。</sys:String>
     <sys:String x:Key="Main.Region">框选捕获</sys:String>
@@ -74,7 +74,7 @@
     <sys:String x:Key="Chat.ReadingExpandHint">了解有助于理解这段文字的背景和相关概念。</sys:String>
     <sys:String x:Key="Chat.ExplainPrompt">翻译这段文字，解释难懂的词语、表达和句法。遇到长难句时，指出主干、从句及其关系。引用相关原文，方便对照。</sys:String>
     <sys:String x:Key="Chat.ExpandPrompt">介绍理解这段文字所需的背景，并说明相关概念、人物或历史文化语境。区分已知事实和解读，并指出有影响的不确定之处。</sys:String>
-    <sys:String x:Key="Chat.ConnectForActions">请在设置中连接 ChatGPT，再使用解释或拓展。</sys:String>
+    <sys:String x:Key="Chat.ConnectForActions">请先在设置中连接 AI 服务，再使用解释或拓展。</sys:String>
     <sys:String x:Key="Chat.SelectTextForActions">请先选中文字、输入内容或附加图片。</sys:String>
     <sys:String x:Key="Chat.ExplainImagePrompt">请解释附件图片中的关键信息。如果有文字、公式或图表，先准确辨认，再逐步说明。看不清的地方请注明。</sys:String>
     <sys:String x:Key="Chat.ExpandImagePrompt">请根据图片中可辨认的内容补充相关背景和概念。请区分图片中可见的信息与推断。</sys:String>
@@ -144,4 +144,36 @@
     <sys:String x:Key="Tray.More">更多</sys:String>
     <sys:String x:Key="Tray.Capture">截图</sys:String>
     <sys:String x:Key="Tray.NoMore">暂无更多记录</sys:String>
+    <sys:String x:Key="Ai.ServiceHeading">AI 服务</sys:String>
+    <sys:String x:Key="Ai.DefaultService">默认 AI 服务</sys:String>
+    <sys:String x:Key="Ai.GeminiHelp">通过本机 Gemini CLI 处理文字。可填 Gemini API Key，或沿用已配置的 Vertex AI 环境。路径留空会自动查找。</sys:String>
+    <sys:String x:Key="Ai.AntigravityHelp">先在终端运行 agy 并登录。LECTOR 会沿用该登录来处理文字请求。路径留空会自动查找。</sys:String>
+    <sys:String x:Key="Ai.CliPath">CLI 可执行文件路径</sys:String>
+    <sys:String x:Key="Ai.CliAutoPath">留空时自动查找已安装的 CLI。</sys:String>
+    <sys:String x:Key="Ai.Browse">浏览…</sys:String>
+    <sys:String x:Key="Ai.CliModel">默认模型（可留空）</sys:String>
+    <sys:String x:Key="Ai.GeminiModelHelp">留空时使用 CLI 默认模型，也可填写账户可用的 Gemini 模型 ID。</sys:String>
+    <sys:String x:Key="Ai.AntigravityModelHelp">留空时使用 CLI 默认模型，也可填写 agy models 列出的模型 ID。</sys:String>
+    <sys:String x:Key="Ai.ApiKey">API Key</sys:String>
+    <sys:String x:Key="Ai.ClearSavedKey">移除已保存的密钥</sys:String>
+    <sys:String x:Key="Ai.KeyWillBeCleared">关闭设置时会移除已保存的密钥。</sys:String>
+    <sys:String x:Key="Ai.KeyStored">密钥已为当前 Windows 用户保存。填写新密钥可替换。</sys:String>
+    <sys:String x:Key="Ai.KeyFromEnvironment">使用环境变量中的 API Key。</sys:String>
+    <sys:String x:Key="Ai.KeyMissing">可在这里粘贴 API Key。</sys:String>
+    <sys:String x:Key="Ai.InvalidKeyFormat">密钥含有空格或不支持的字符，请重新粘贴完整密钥。</sys:String>
+    <sys:String x:Key="Ai.TestConnection">测试连接</sys:String>
+    <sys:String x:Key="Ai.TestWorking">正在测试连接…</sys:String>
+    <sys:String x:Key="Ai.TestPassed">连接验证通过。</sys:String>
+    <sys:String x:Key="Ai.CliSetupGuide">安装与登录说明</sys:String>
+    <sys:String x:Key="Ai.DeepSeekKeyLink">管理 DeepSeek API Key</sys:String>
+    <sys:String x:Key="Ai.DeepSeekAutomatic">自动 · DeepSeek Flash</sys:String>
+    <sys:String x:Key="Ai.RequestCliSetup">找不到兼容的 CLI。请检查路径，或从官网安装最新版。</sys:String>
+    <sys:String x:Key="Ai.RequestCredentials">服务未通过认证。请检查 API Key，或在终端重新登录对应的 CLI。</sys:String>
+    <sys:String x:Key="Ai.RequestBalance">DeepSeek API 账户余额不足。</sys:String>
+    <sys:String x:Key="Ai.RequestQuota">AI 服务已达到用量或请求频率限制，请稍后重试。</sys:String>
+    <sys:String x:Key="Ai.RequestTextOnlyOrModel">当前服务或模型仅支持文字。请移除图片，或选择支持图片的模型。</sys:String>
+    <sys:String x:Key="Ai.RequestImageInvalid">AI 服务无法读取该图片，请换用有效的 PNG 或 JPEG。</sys:String>
+    <sys:String x:Key="Ai.RequestNetwork">连接 AI 服务超时或中断，请重试。</sys:String>
+    <sys:String x:Key="Ai.RequestService">AI 服务暂时不可用，请稍后重试。</sys:String>
+    <sys:String x:Key="Ai.RequestInterrupted">AI 服务未能完成这次回复，请重试。</sys:String>
 </ResourceDictionary>
