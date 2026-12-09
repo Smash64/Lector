@@ -4,7 +4,16 @@ LECTOR 是支持 Windows 10/11 x64 和 macOS 15 及以上版本的桌面阅读�
 
 ## 在 macOS 上安装
 
-在 [GitHub Releases](https://github.com/Smash64/Lector/releases) 下载与芯片匹配的 DMG。Apple 芯片版文件名以 `osx-arm64.dmg` 结尾，Intel 版以 `osx-x64.dmg` 结尾。打开磁盘映像，将 LECTOR 拖入「应用程序」。两种安装包均自带 .NET 运行时。
+选择与你的 Mac 芯片匹配的安装包，点击即可下载。
+
+| Mac 芯片 | 安装包 |
+| --- | --- |
+| Apple 芯片（M 系列） | [下载 Apple 芯片版 DMG（ARM64，44.8 MB）](https://github.com/Smash64/Lector/raw/refs/heads/main/downloads/LECTOR-0.2.0-osx-arm64.dmg) |
+| Intel | [下载 Intel 版 DMG（x64，46.7 MB）](https://github.com/Smash64/Lector/raw/refs/heads/main/downloads/LECTOR-0.2.0-osx-x64.dmg) |
+
+安装包直接保存在本仓库的 [downloads 目录](downloads/)，校验值见 [SHA256SUMS.txt](downloads/SHA256SUMS.txt)。打开 DMG，将 LECTOR 拖入「应用程序」。适用于 macOS 15 及以上，两种安装包均自带 .NET 运行时，并包含主题配色选择。
+
+当前安装包已经过解包、文件系统、架构和临时签名哈希校验，尚未完成 Mac 真机验收和 Apple 公证。
 
 - `⌥⇧空格` 打开悬浮会话并读取目标应用公开的选区，`⌥⇧S` 框选截图，`⌥⇧T` 框选后使用 Apple Vision 提取文字。可在 **设置 → 截图和识别** 打开 macOS 的辅助功能和屏幕录制权限页面。
 - 默认数据目录是 `~/Library/Application Support/LECTOR`。会话和句法档案沿用现有格式，ChatGPT 授权和 API 密钥保存在 macOS 钥匙串。
