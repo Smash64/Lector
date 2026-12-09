@@ -14,7 +14,7 @@ public sealed class AntigravityCliAiProvider(string? commandPath) : IAiProvider
     public Task<AiConnectionStatus> GetStatusAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        // The CLI owns its Windows credential profile. A test request checks sign-in and the selected model.
+        // The CLI owns its credential profile. A test request checks sign-in and the selected model.
         return Task.FromResult(Executable() is null ? AiConnectionStatus.Unavailable : AiConnectionStatus.Connected);
     }
 
@@ -96,12 +96,23 @@ public sealed class AntigravityCliAiProvider(string? commandPath) : IAiProvider
 
     private string? Executable()
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            if (!string.IsNullOrWhiteSpace(commandPath))
+                return Path.IsPathFullyQualified(commandPath) && ExecutableFile(commandPath) ? commandPath : null;
+            var bin = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".antigravity", "bin");
+            return TextCliProcess.SearchPath().Append(bin).Select(directory => Path.Combine(directory, "agy"))
+                .FirstOrDefault(ExecutableFile);
+        }
         if (!string.IsNullOrWhiteSpace(commandPath))
             return Path.IsPathFullyQualified(commandPath) && Path.GetExtension(commandPath).Equals(".exe", StringComparison.OrdinalIgnoreCase) &&
                 File.Exists(commandPath) ? commandPath : null;
         var installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "agy", "bin");
         return TextCliProcess.SearchPath().Append(installed).Select(path => Path.Combine(path, "agy.exe")).FirstOrDefault(File.Exists);
     }
+
+    private static bool ExecutableFile(string path) => OperatingSystem.IsMacOS() && File.Exists(path) &&
+        (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0;
 
     internal sealed class Output(string agent, string? model) : TextCliOutput
     {

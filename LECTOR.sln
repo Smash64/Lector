@@ -10,6 +10,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LECTOR.Core.Tests", "tests\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LECTOR.Infrastructure.Tests", "tests\LECTOR.Infrastructure.Tests\LECTOR.Infrastructure.Tests.csproj", "{50085C6D-704A-4BC4-9E2D-3EC470560106}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LECTOR.Mac", "src\LECTOR.Mac\LECTOR.Mac.csproj", "{09EE1911-7D2D-4D94-9595-477B1F52CE1E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -36,5 +38,9 @@ Global
 		{50085C6D-704A-4BC4-9E2D-3EC470560106}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{50085C6D-704A-4BC4-9E2D-3EC470560106}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{50085C6D-704A-4BC4-9E2D-3EC470560106}.Release|Any CPU.Build.0 = Release|Any CPU
+		{09EE1911-7D2D-4D94-9595-477B1F52CE1E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{09EE1911-7D2D-4D94-9595-477B1F52CE1E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{09EE1911-7D2D-4D94-9595-477B1F52CE1E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{09EE1911-7D2D-4D94-9595-477B1F52CE1E}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

@@ -25,7 +25,11 @@ internal sealed record LectorSettings(
     string? DeepSeekEffort = null,
     string? AntigravityPath = null,
     string? AntigravityModel = null,
-    string? AntigravityEffort = null)
+    string? AntigravityEffort = null,
+    string? OcrLanguage = null,
+    string ThemeColor = ThemeColors.DefaultId,
+    string? CustomThemeBackground = null,
+    string? CustomThemeForeground = null)
 {
     internal const int DefaultChatFontSize = 14;
     internal static IReadOnlyList<int> ChatFontSizes { get; } = [12, DefaultChatFontSize, 16, 18, 20, 22, 24, 26, 28];

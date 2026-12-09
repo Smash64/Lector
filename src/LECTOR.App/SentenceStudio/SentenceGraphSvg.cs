@@ -1,8 +1,13 @@
 using System.Globalization;
 using System.IO;
 using System.Text;
+#if WINDOWS
 using System.Windows;
 using System.Windows.Media;
+#else
+using Avalonia;
+using Avalonia.Media;
+#endif
 using System.Xml;
 using Lector.Core.SentenceStudio;
 
@@ -11,7 +16,11 @@ namespace Lector.App.SentenceStudio;
 internal static class SentenceGraphSvg
 {
     private const string Svg = "http://www.w3.org/2000/svg";
+#if WINDOWS
     private const string FontFamilies = "Segoe UI, Microsoft YaHei UI, Yu Gothic UI, Arial";
+#else
+    private const string FontFamilies = "Helvetica Neue, PingFang SC, Hiragino Sans, Arial";
+#endif
     private const string CardFill = "#F8FAFC";
     private const string Outline = "#64748B";
     private const string HeadingInk = "#334155";
@@ -63,8 +72,8 @@ internal static class SentenceGraphSvg
         var marks = SentenceCardNumbers.Locate(source, nodes, excerpts);
         var numbers = SentenceCardNumbers.ChildNumbers(nodes);
         var family = new FontFamily(FontFamilies);
-        var headingFont = new Typeface(family, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-        var bodyFont = new Typeface(family, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+        var headingFont = TypefaceFor(family, true);
+        var bodyFont = TypefaceFor(family, false);
         var rows = new List<ExportRow>(nodes.Count);
         foreach (var node in nodes)
         {
@@ -139,18 +148,22 @@ internal static class SentenceGraphSvg
 
     private static Rect ContentsBounds(SentenceGraphLayoutResult layout)
     {
-        var bounds = Rect.Empty;
+        if (layout.Nodes.Count == 0) return new Rect(0, 0, 1, 1);
+        var bounds = layout.Nodes[0].Bounds;
         foreach (var node in layout.Nodes)
-            bounds.Union(node.Bounds);
+            bounds = new Rect(Math.Min(bounds.Left, node.Bounds.Left), Math.Min(bounds.Top, node.Bounds.Top),
+                Math.Max(bounds.Right, node.Bounds.Right) - Math.Min(bounds.Left, node.Bounds.Left),
+                Math.Max(bounds.Bottom, node.Bounds.Bottom) - Math.Min(bounds.Top, node.Bounds.Top));
         foreach (var edge in layout.Edges)
         {
-            bounds.Union(edge.Start);
-            bounds.Union(edge.First);
-            bounds.Union(edge.Second);
-            bounds.Union(edge.End);
+            bounds = Include(Include(Include(Include(bounds, edge.Start), edge.First), edge.Second), edge.End);
         }
-        bounds.Inflate(3, 3);
-        return bounds;
+        return new Rect(bounds.X - 3, bounds.Y - 3, bounds.Width + 6, bounds.Height + 6);
+
+        static Rect Include(Rect bounds, Point point) => new(
+            Math.Min(bounds.Left, point.X), Math.Min(bounds.Top, point.Y),
+            Math.Max(bounds.Right, point.X) - Math.Min(bounds.Left, point.X),
+            Math.Max(bounds.Bottom, point.Y) - Math.Min(bounds.Top, point.Y));
     }
 
     private static void WriteNode(XmlWriter svg, Rect box, ExportRow row)
@@ -194,8 +207,7 @@ internal static class SentenceGraphSvg
                 else
                 {
                     var cursor = 0;
-                    var font = new Typeface(new FontFamily(FontFamilies), FontStyles.Normal,
-                        weight is null ? FontWeights.Normal : FontWeights.SemiBold, FontStretches.Normal);
+                    var font = TypefaceFor(new FontFamily(FontFamilies), weight is not null);
                     foreach (var (start, end) in marked)
                     {
                         var from = Math.Max(0, start - offset);
@@ -207,8 +219,7 @@ internal static class SentenceGraphSvg
                     if (cursor < line.Length) Span(line[cursor..], Position(cursor));
 
                     string Position(int index) => index == 0 ? x : Number(box.Left + Padding +
-                        new FormattedText(line[..index], CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                            font, fontSize, Brushes.Black, 1).WidthIncludingTrailingWhitespace);
+                        Measure(line[..index], font, fontSize));
                 }
                 offset += line.Length;
                 baseline += lineHeight;
@@ -226,6 +237,21 @@ internal static class SentenceGraphSvg
             }
         }
     }
+
+    private static Typeface TypefaceFor(FontFamily family, bool bold) =>
+#if WINDOWS
+        new(family, FontStyles.Normal, bold ? FontWeights.SemiBold : FontWeights.Normal, FontStretches.Normal);
+#else
+        new(family, FontStyle.Normal, bold ? FontWeight.SemiBold : FontWeight.Normal, FontStretch.Normal);
+#endif
+
+    private static double Measure(string value, Typeface font, double size) =>
+#if WINDOWS
+        new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, font, size, Brushes.Black, 1)
+#else
+        new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, font, size, Brushes.Black)
+#endif
+            .WidthIncludingTrailingWhitespace;
 
     private static IReadOnlyList<string> Wrap(string source, Typeface font, double size, double width)
     {
@@ -266,8 +292,7 @@ internal static class SentenceGraphSvg
         return lines;
 
         int Offset(int element) => element == offsets.Length ? text.Length : offsets[element];
-        bool Fits(int start, int end) => new FormattedText(text[offsets[start]..Offset(end)], CultureInfo.CurrentUICulture,
-            FlowDirection.LeftToRight, font, size, Brushes.Black, 1).WidthIncludingTrailingWhitespace <= width;
+        bool Fits(int start, int end) => Measure(text[offsets[start]..Offset(end)], font, size) <= width;
     }
 
     private static string Clean(string source)

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using Lector.Infrastructure.Mac;
 
 namespace Lector.Infrastructure.ModelServices;
 
@@ -9,7 +10,7 @@ public sealed class AiKeyStore(string dataDirectory, string fileName, string env
     private readonly string filePath = Path.Combine(dataDirectory, fileName);
     private static readonly UTF8Encoding Utf8 = new(false);
 
-    public bool HasSavedKey => File.Exists(filePath);
+    public bool HasSavedKey => OperatingSystem.IsMacOS() ? MacKeychain.Contains(filePath) : File.Exists(filePath);
     public bool HasEnvironmentKey => IsValid(Environment.GetEnvironmentVariable(environmentVariable));
     public bool IsConfigured => HasSavedKey || HasEnvironmentKey;
 
@@ -20,13 +21,24 @@ public sealed class AiKeyStore(string dataDirectory, string fileName, string env
     {
         ct.ThrowIfCancellationRequested();
         if (!useSavedKey) return EnvironmentKey();
-        byte[] encrypted;
-        try { encrypted = await File.ReadAllBytesAsync(filePath, ct).ConfigureAwait(false); }
-        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        byte[]? plaintext;
+        if (OperatingSystem.IsMacOS())
+            plaintext = MacKeychain.Read(filePath);
+        else if (OperatingSystem.IsWindows())
         {
-            return EnvironmentKey();
+            try
+            {
+                var encrypted = await File.ReadAllBytesAsync(filePath, ct).ConfigureAwait(false);
+                plaintext = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return EnvironmentKey();
+            }
         }
-        var plaintext = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
+        else
+            plaintext = null;
+        if (plaintext is null) return EnvironmentKey();
         try
         {
             var key = Utf8.GetString(plaintext);
@@ -45,7 +57,8 @@ public sealed class AiKeyStore(string dataDirectory, string fileName, string env
     {
         if (key is null)
         {
-            if (File.Exists(filePath)) File.Delete(filePath);
+            if (OperatingSystem.IsMacOS()) MacKeychain.Write(filePath, null);
+            else if (File.Exists(filePath)) File.Delete(filePath);
             return;
         }
         if (!IsValid(key)) throw new ArgumentException("Invalid API key format.", nameof(key));
@@ -55,6 +68,12 @@ public sealed class AiKeyStore(string dataDirectory, string fileName, string env
         var plaintext = Utf8.GetBytes(key);
         try
         {
+            if (OperatingSystem.IsMacOS())
+            {
+                MacKeychain.Write(filePath, plaintext);
+                return;
+            }
+            if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
             File.WriteAllBytes(temporary, ProtectedData.Protect(plaintext, null, DataProtectionScope.CurrentUser));
             File.Move(temporary, filePath, overwrite: true);
         }

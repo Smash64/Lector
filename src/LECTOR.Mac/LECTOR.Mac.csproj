@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>LECTOR</AssemblyName>
+    <RootNamespace>Lector.App</RootNamespace>
+    <Version>0.2.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+    <PackageReference Include="Svg.Skia" Version="2.0.0" />
+    <PackageReference Include="Markdig" Version="0.45.0" />
+    <PackageReference Include="CSharpMath.SkiaSharp" Version="0.5.1" />
+    <ProjectReference Include="../LECTOR.Infrastructure/LECTOR.Infrastructure.csproj" />
+    <Compile Include="../LECTOR.App/ThemeColors.cs;../LECTOR.App/FloatingWindowPlacement.cs;../LECTOR.App/LocalLogger.cs;../LECTOR.App/ConversationManager.cs;../LECTOR.App/ConversationArchive.cs;../LECTOR.App/ResettableObservableCollection.cs;../LECTOR.App/SettingsStore.cs;../LECTOR.App/ReadingArchive.cs;../LECTOR.App/ReadingAction.cs" />
+    <Compile Include="../LECTOR.App/SentenceStudio/SentenceStudioState.cs;../LECTOR.App/SentenceStudio/SentenceStudioHistory.cs;../LECTOR.App/SentenceStudio/SentenceStudioHtml.cs;../LECTOR.App/SentenceStudio/SentenceStructureExcerpts.cs;../LECTOR.App/SentenceStudio/SentenceStudioImageFile.cs;../LECTOR.App/SentenceStudio/SentenceCardNumbers.cs;../LECTOR.App/SentenceStudio/SentenceGraphLayout.cs;../LECTOR.App/SentenceStudio/SentenceGraphSvg.cs" />
+    <EmbeddedResource Include="../LECTOR.App/SentenceStudio/Web/*.css;../LECTOR.App/SentenceStudio/Web/*.js" LogicalName="LECTOR.SentenceStudio.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../LECTOR.App/Themes/Light.xaml;../LECTOR.App/Themes/Dark.xaml;../LECTOR.App/Themes/HighContrast.xaml" LogicalName="LECTOR.Themes.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../LECTOR.App/ChatStyles.xaml" LogicalName="LECTOR.WindowsChatStyles.xaml" />
+    <EmbeddedResource Include="../LECTOR.App/Localization/*.xaml" WithCulture="false" LogicalName="LECTOR.Localization.%(Filename)%(Extension)" />
+    <AvaloniaResource Include="../LECTOR.App/Assets/LECTOR.ico" Link="Assets/LECTOR.ico" />
+  </ItemGroup>
+</Project>

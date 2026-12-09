@@ -116,4 +116,22 @@
     <s:String x:Key="Capture.NoLanguage">无识别语言</s:String>
     <s:String x:Key="Capture.TextStatus">{0} · {1} · {2} 个字符</s:String>
     <s:String x:Key="Capture.IdentityRequired">此系统要求应用具有打包标识才能使用 Windows OCR。请从已安装的 LECTOR MSIX 启动，或手动输入文字。</s:String>
+    <s:String x:Key="Settings.ThemeColors">主题颜色</s:String>
+    <s:String x:Key="ThemeColors.default">默认</s:String>
+    <s:String x:Key="ThemeColors.gray">素雅</s:String>
+    <s:String x:Key="ThemeColors.sepia">旧韵</s:String>
+    <s:String x:Key="ThemeColors.grass">青草</s:String>
+    <s:String x:Key="ThemeColors.pink">樱粉</s:String>
+    <s:String x:Key="ThemeColors.sky">天青</s:String>
+    <s:String x:Key="ThemeColors.daylight">日晖</s:String>
+    <s:String x:Key="ThemeColors.warm">暖橘</s:String>
+    <s:String x:Key="ThemeColors.arctic">极光</s:String>
+    <s:String x:Key="ThemeColors.contrast">对比</s:String>
+    <s:String x:Key="ThemeColors.sunset">日落</s:String>
+    <s:String x:Key="ThemeColors.custom">自定义配色</s:String>
+    <s:String x:Key="ThemeColors.Background">背景颜色</s:String>
+    <s:String x:Key="ThemeColors.Foreground">文字颜色</s:String>
+    <s:String x:Key="ThemeColors.InvalidHex">请输入有效颜色，例如 #F2E9CF。</s:String>
+    <s:String x:Key="ThemeColors.Apply">应用配色</s:String>
+    <s:String x:Key="ThemeColors.EditCustom">编辑自定义配色</s:String>
 </ResourceDictionary>

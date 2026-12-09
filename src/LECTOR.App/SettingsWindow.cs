@@ -48,6 +48,12 @@ internal sealed partial class SettingsWindow : Window
         var responseLanguage = AddChoice("Settings.ResponseLanguage");
         var translationLanguage = AddChoice("Settings.TranslationLanguage");
         var theme = AddChoice("Settings.Theme");
+        var themeColors = new ThemeColorPicker(current);
+        var colorLabel = new TextBlock { Margin = new Thickness(0, 6, 0, 4) };
+        colorLabel.SetResourceReference(TextBlock.TextProperty, "Settings.ThemeColors");
+        panel.Children.Add(colorLabel);
+        panel.Children.Add(themeColors);
+        themeColors.Changed += (_, _) => ApplyColors();
 
         AddHeading("Settings.OfflineOcr");
         var ocrLanguage = AddChoice("Settings.OcrLanguage");
@@ -69,7 +75,10 @@ internal sealed partial class SettingsWindow : Window
         theme.SelectionChanged += (_, _) =>
         {
             if (!refreshing)
-                ThemeManager.SetTheme(ReadChoice(theme));
+            {
+                themeColors.SetMode(ReadChoice(theme));
+                ApplyColors();
+            }
         };
         Localizer.Changed += OnLanguageChanged;
         Closing += (_, args) =>
@@ -84,6 +93,9 @@ internal sealed partial class SettingsWindow : Window
                 ResponseLanguage = ReadChoice(responseLanguage),
                 TranslationLanguage = ReadChoice(translationLanguage),
                 Theme = ThemeManager.Theme,
+                ThemeColor = themeColors.SelectedId,
+                CustomThemeBackground = themeColors.CustomBackground,
+                CustomThemeForeground = themeColors.CustomForeground,
                 ChatFontSize = int.TryParse(ReadChoice(chatFontSize), CultureInfo.InvariantCulture, out var size)
                     ? size : current.ChatFontSize
             };
@@ -100,6 +112,9 @@ internal sealed partial class SettingsWindow : Window
             }
         };
         Closed += (_, _) => Localizer.Changed -= OnLanguageChanged;
+
+        void ApplyColors() => ThemeManager.SetTheme(ReadChoice(theme), themeColors.SelectedId,
+            themeColors.CustomBackground, themeColors.CustomForeground);
 
         void OnLanguageChanged(object? sender, EventArgs args) =>
             RefreshChoices(ReadChoice(interfaceLanguage), ReadChoice(responseLanguage), ReadChoice(translationLanguage),

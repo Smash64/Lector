@@ -33,13 +33,20 @@ internal static class TextCliProcess
         };
         info.Environment.Remove("DEEPSEEK_API_KEY");
         info.Environment.Remove("GEMINI_API_KEY");
+        if (OperatingSystem.IsMacOS())
+            info.Environment["PATH"] = string.Join(Path.PathSeparator, SearchPath().Distinct());
         return info;
     }
 
-    internal static IEnumerable<string> SearchPath() =>
+    internal static IEnumerable<string> SearchPath()
+    {
+        var paths =
         (Environment.GetEnvironmentVariable("PATH") ?? "")
             .Split(Path.PathSeparator, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .Select(path => path.Trim('"')).Where(Path.IsPathFullyQualified);
+        return OperatingSystem.IsMacOS() ? paths.Concat(new[] { "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin") }) : paths;
+    }
 
     internal static bool IsModelName(string model) => model.Length is > 0 and <= 120 &&
         char.IsAsciiLetterOrDigit(model[0]) && model.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '.' or '/');

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.IO;
+using Lector.Infrastructure.Mac;
 
 namespace Lector.Infrastructure.ChatGpt;
 
@@ -53,11 +54,16 @@ internal sealed class SecureChatGptState(string dataDirectory) : IChatGptStateSt
     public async Task<ChatGptState> LoadAsync(CancellationToken ct)
     {
         var file = Path.Combine(directory, Filename);
-        if (!File.Exists(file))
-            return new ChatGptState();
-
-        var protectedData = await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false);
-        var plaintext = ProtectedData.Unprotect(protectedData, null, DataProtectionScope.CurrentUser);
+        ct.ThrowIfCancellationRequested();
+        byte[]? plaintext;
+        if (OperatingSystem.IsMacOS())
+            plaintext = MacKeychain.Read(file);
+        else if (OperatingSystem.IsWindows() && File.Exists(file))
+            plaintext = ProtectedData.Unprotect(await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false),
+                null, DataProtectionScope.CurrentUser);
+        else
+            plaintext = null;
+        if (plaintext is null) return new ChatGptState();
         try
         {
             return JsonSerializer.Deserialize<ChatGptState>(plaintext) ?? throw new IOException("ChatGPT profiles could not be read.");
@@ -76,6 +82,12 @@ internal sealed class SecureChatGptState(string dataDirectory) : IChatGptStateSt
         var plaintext = JsonSerializer.SerializeToUtf8Bytes(state);
         try
         {
+            if (OperatingSystem.IsMacOS())
+            {
+                MacKeychain.Write(Path.Combine(directory, Filename), plaintext);
+                return;
+            }
+            if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
             var protectedData = ProtectedData.Protect(plaintext, null, DataProtectionScope.CurrentUser);
             await File.WriteAllBytesAsync(temporary, protectedData, ct).ConfigureAwait(false);
             File.Move(temporary, Path.Combine(directory, Filename), overwrite: true);

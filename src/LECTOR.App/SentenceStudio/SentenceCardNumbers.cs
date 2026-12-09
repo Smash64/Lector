@@ -1,7 +1,4 @@
 using System.Globalization;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Documents;
 using Lector.Core.SentenceStudio;
 
 namespace Lector.App.SentenceStudio;
@@ -13,19 +10,8 @@ internal readonly record struct SentenceCardMark(int Offset, int Number, int Rem
 
 internal sealed record SentenceCardBody(string Text, IReadOnlyList<SentenceCardMark> Marks);
 
-public static class SentenceCardNumbers
+public static partial class SentenceCardNumbers
 {
-    public static readonly DependencyProperty BodyProperty = DependencyProperty.RegisterAttached("Body",
-        typeof(object), typeof(SentenceCardNumbers),
-        new PropertyMetadata(null, (sender, change) =>
-        {
-            if (sender is TextBlock text && change.NewValue is SentenceCardBody body)
-                SetText(text, body.Text, body.Marks);
-        }));
-
-    public static void SetBody(DependencyObject element, object value) => element.SetValue(BodyProperty, value);
-    public static object GetBody(DependencyObject element) => element.GetValue(BodyProperty);
-
     internal static Dictionary<string, int> ChildNumbers(IReadOnlyList<SyntaxNode> nodes)
     {
         var junctions = nodes.Where(node => node.IsJunction).Select(node => node.Id).ToHashSet(StringComparer.Ordinal);
@@ -108,26 +94,6 @@ public static class SentenceCardNumbers
             cursor = begin + fragment.Length;
         }
         return matches;
-    }
-
-    internal static void SetText(TextBlock target, string text, IReadOnlyList<SentenceCardMark> marks)
-    {
-        if (marks.Count == 0)
-        {
-            target.Text = text;
-            return;
-        }
-        target.Inlines.Clear();
-        foreach (var (part, marker) in Parts(text, marks))
-        {
-            var run = new Run(part);
-            if (marker)
-            {
-                run.SetResourceReference(TextElement.ForegroundProperty, "Accent");
-                run.FontWeight = FontWeights.SemiBold;
-            }
-            target.Inlines.Add(run);
-        }
     }
 
     internal static IEnumerable<(string Text, bool Marker)> Parts(string text, IReadOnlyList<SentenceCardMark> marks)

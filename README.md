@@ -1,8 +1,19 @@
 # LECTOR 0.2.0
 
-LECTOR 是 Windows 10/11 x64 的桌面阅读和会话工具。主工作区与悬浮会话共享本地消息、草稿和附件。屏幕捕获、OCR 和已保存的句法分析支持离线使用。
+LECTOR 是支持 Windows 10/11 x64 和 macOS 15 及以上版本的桌面阅读和会话工具。主工作区与悬浮会话共享本地消息、草稿和附件。屏幕捕获、OCR 和已保存的句法分析支持离线使用。
 
-## 运行发布版
+## 在 macOS 上安装
+
+在 [GitHub Releases](https://github.com/Smash64/Lector/releases) 下载与芯片匹配的 DMG。Apple 芯片版文件名以 `osx-arm64.dmg` 结尾，Intel 版以 `osx-x64.dmg` 结尾。打开磁盘映像，将 LECTOR 拖入「应用程序」。两种安装包均自带 .NET 运行时。
+
+- `⌥⇧空格` 打开悬浮会话并读取目标应用公开的选区，`⌥⇧S` 框选截图，`⌥⇧T` 框选后使用 Apple Vision 提取文字。可在 **设置 → 截图和识别** 打开 macOS 的辅助功能和屏幕录制权限页面。
+- 默认数据目录是 `~/Library/Application Support/LECTOR`。会话和句法档案沿用现有格式，ChatGPT 授权和 API 密钥保存在 macOS 钥匙串。
+- 句法工作室可导出离线 HTML，以及 SVG、PNG 和 PDF。会话可导入、粘贴和保存图片。
+- 测试包使用临时签名。初次打开时如果 Gatekeeper 拦截，可在 **系统设置 → 隐私与安全性** 中查看 LECTOR 的「仍要打开」选项。
+
+在 macOS 上安装 .NET 10 SDK 后，在仓库根目录运行 `./scripts/publish-macos.sh`，由 `codesign` 和 `hdiutil` 生成两个 DMG。可传入 `osx-arm64` 或 `osx-x64` 单独构建，也可通过 `LECTOR_OUTPUT_DIR` 指定输出目录。
+
+## 在 Windows 上运行发布版
 
 打开 `artifacts/publish/win-x64-chat-plus/LECTOR.exe`。发布版包含 .NET 10 Windows 桌面运行时，运行和分发时请保留同目录文件。
 

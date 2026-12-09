@@ -116,4 +116,22 @@
     <s:String x:Key="Capture.NoLanguage">Aucune langue de reconnaissance</s:String>
     <s:String x:Key="Capture.TextStatus">{0}  ·  {1}  ·  {2} caractères</s:String>
     <s:String x:Key="Capture.IdentityRequired">Ce système exige une identité de package pour utiliser l’OCR Windows. Démarrez LECTOR depuis le MSIX installé ou saisissez le texte manuellement.</s:String>
+    <s:String x:Key="Settings.ThemeColors">Couleurs du thème</s:String>
+    <s:String x:Key="ThemeColors.default">Par défaut</s:String>
+    <s:String x:Key="ThemeColors.gray">Gris</s:String>
+    <s:String x:Key="ThemeColors.sepia">Sépia</s:String>
+    <s:String x:Key="ThemeColors.grass">Prairie</s:String>
+    <s:String x:Key="ThemeColors.pink">Rose</s:String>
+    <s:String x:Key="ThemeColors.sky">Ciel</s:String>
+    <s:String x:Key="ThemeColors.daylight">Lumière</s:String>
+    <s:String x:Key="ThemeColors.warm">Chaud</s:String>
+    <s:String x:Key="ThemeColors.arctic">Arctique</s:String>
+    <s:String x:Key="ThemeColors.contrast">Contraste</s:String>
+    <s:String x:Key="ThemeColors.sunset">Crépuscule</s:String>
+    <s:String x:Key="ThemeColors.custom">Couleurs personnalisées</s:String>
+    <s:String x:Key="ThemeColors.Background">Couleur de fond</s:String>
+    <s:String x:Key="ThemeColors.Foreground">Couleur du texte</s:String>
+    <s:String x:Key="ThemeColors.InvalidHex">Saisissez une couleur valide, par exemple #F2E9CF.</s:String>
+    <s:String x:Key="ThemeColors.Apply">Appliquer les couleurs</s:String>
+    <s:String x:Key="ThemeColors.EditCustom">Modifier les couleurs personnalisées</s:String>
 </ResourceDictionary>

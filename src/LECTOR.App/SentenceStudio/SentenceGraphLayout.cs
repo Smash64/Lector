@@ -1,4 +1,8 @@
+#if WINDOWS
 using System.Windows;
+#else
+using Avalonia;
+#endif
 
 namespace Lector.App.SentenceStudio;
 

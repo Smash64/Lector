@@ -116,4 +116,22 @@
     <s:String x:Key="Capture.NoLanguage">No recognition language</s:String>
     <s:String x:Key="Capture.TextStatus">{0}  ·  {1}  ·  {2} characters</s:String>
     <s:String x:Key="Capture.IdentityRequired">Windows requires package identity for OCR on this system. Launch the installed LECTOR MSIX or enter text manually.</s:String>
+    <s:String x:Key="Settings.ThemeColors">Theme colors</s:String>
+    <s:String x:Key="ThemeColors.default">Default</s:String>
+    <s:String x:Key="ThemeColors.gray">Gray</s:String>
+    <s:String x:Key="ThemeColors.sepia">Sepia</s:String>
+    <s:String x:Key="ThemeColors.grass">Grass</s:String>
+    <s:String x:Key="ThemeColors.pink">Pink</s:String>
+    <s:String x:Key="ThemeColors.sky">Sky</s:String>
+    <s:String x:Key="ThemeColors.daylight">Daylight</s:String>
+    <s:String x:Key="ThemeColors.warm">Warm</s:String>
+    <s:String x:Key="ThemeColors.arctic">Arctic</s:String>
+    <s:String x:Key="ThemeColors.contrast">Contrast</s:String>
+    <s:String x:Key="ThemeColors.sunset">Sunset</s:String>
+    <s:String x:Key="ThemeColors.custom">Custom colors</s:String>
+    <s:String x:Key="ThemeColors.Background">Background color</s:String>
+    <s:String x:Key="ThemeColors.Foreground">Text color</s:String>
+    <s:String x:Key="ThemeColors.InvalidHex">Enter a valid color such as #F2E9CF.</s:String>
+    <s:String x:Key="ThemeColors.Apply">Apply colors</s:String>
+    <s:String x:Key="ThemeColors.EditCustom">Edit custom colors</s:String>
 </ResourceDictionary>

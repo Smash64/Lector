@@ -117,6 +117,9 @@ public sealed class GeminiCliAiProvider(AiKeyStore keys, string? commandPath) : 
     {
         if (!string.IsNullOrWhiteSpace(commandPath))
             return Path.IsPathFullyQualified(commandPath) ? Resolve(commandPath) : null;
+        if (OperatingSystem.IsMacOS())
+            return TextCliProcess.SearchPath().Select(directory => Resolve(Path.Combine(directory, "gemini")))
+                .FirstOrDefault(command => command is not null);
         var npm = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm");
         foreach (var directory in TextCliProcess.SearchPath().Append(npm).Where(Path.IsPathFullyQualified))
         {
@@ -130,6 +133,13 @@ public sealed class GeminiCliAiProvider(AiKeyStore keys, string? commandPath) : 
     {
         if (!File.Exists(file)) return null;
         var extension = Path.GetExtension(file).ToLowerInvariant();
+        if (OperatingSystem.IsMacOS())
+        {
+            if (extension is not (".js" or ".mjs"))
+                return File.GetUnixFileMode(file).HasFlag(UnixFileMode.UserExecute) ? new(file, null) : null;
+            var macNode = TextCliProcess.SearchPath().Select(path => Path.Combine(path, "node")).FirstOrDefault(File.Exists);
+            return macNode is null ? null : new(macNode, file);
+        }
         if (extension == ".exe") return new(file, null);
         var directory = Path.GetDirectoryName(file)!;
         var script = extension == ".cmd"

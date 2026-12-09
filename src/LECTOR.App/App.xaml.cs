@@ -82,7 +82,7 @@ public partial class App : Application
             settingsStore = new SettingsStore(dataDirectory);
             var settings = ReadSettings();
             Localizer.SetLanguage(settings.InterfaceLanguage);
-            ThemeManager.SetTheme(settings.Theme);
+            ThemeManager.SetTheme(settings.Theme, settings.ThemeColor, settings.CustomThemeBackground, settings.CustomThemeForeground);
             Resources["ChatContentFontSize"] = (double)settings.ChatFontSize;
             Resources.MergedDictionaries.Add(Localizer.Load("ChatStyles"));
             conversations = new ConversationManager(new SqliteConversationRepository(dataDirectory), chatGpt,
