@@ -37,7 +37,7 @@ internal sealed class ThemeColorPicker : UserControl
         CustomBackground = ThemeColors.NormalizeHex(settings.CustomThemeBackground);
         CustomForeground = ThemeColors.NormalizeHex(settings.CustomThemeForeground);
         dark = settings.Theme == "dark";
-        var grid = new UniformGrid { Columns = 2, Rows = 6, Width = 180, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 6) };
+        var grid = new UniformGrid { Columns = 6, Rows = 2, MaxWidth = 540, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 6) };
         foreach (var id in ThemeColors.Presets.Select(preset => preset.Id).Append(ThemeColors.CustomId))
         {
             var tile = new Button
