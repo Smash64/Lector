@@ -8,8 +8,8 @@ LECTOR 是支持 Windows 10/11 x64 和 macOS 15 及以上版本的桌面阅读�
 
 | Mac 芯片 | 安装包 |
 | --- | --- |
-| Apple 芯片（M 系列） | [下载 Apple 芯片版 DMG（ARM64，44.8 MB）](https://github.com/Smash64/Lector/raw/refs/heads/main/downloads/LECTOR-0.2.0-osx-arm64.dmg) |
-| Intel | [下载 Intel 版 DMG（x64，46.7 MB）](https://github.com/Smash64/Lector/raw/refs/heads/main/downloads/LECTOR-0.2.0-osx-x64.dmg) |
+| Apple 芯片（M 系列） | [下载 Apple 芯片版 DMG（ARM64，45.2 MB）](https://github.com/Smash64/Lector/raw/refs/heads/main/downloads/LECTOR-0.2.0-osx-arm64.dmg) |
+| Intel | [下载 Intel 版 DMG（x64，47.1 MB）](https://github.com/Smash64/Lector/raw/refs/heads/main/downloads/LECTOR-0.2.0-osx-x64.dmg) |
 
 安装包直接保存在本仓库的 [downloads 目录](downloads/)，校验值见 [SHA256SUMS.txt](downloads/SHA256SUMS.txt)。打开 DMG，将 LECTOR 拖入「应用程序」。适用于 macOS 15 及以上，两种安装包均自带 .NET 运行时，并包含主题配色选择。
 

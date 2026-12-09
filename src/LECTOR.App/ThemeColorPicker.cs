@@ -13,13 +13,13 @@ internal sealed class ThemeColorPicker : UserControl
     private static readonly ControlTemplate TileTemplate = (ControlTemplate)XamlReader.Parse("""
         <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="Button">
           <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12">
-            <Border.Effect><DropShadowEffect Color="#000000" Opacity="0.1" BlurRadius="8" ShadowDepth="3"/></Border.Effect>
+              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
+            <Border.Effect><DropShadowEffect Color="#000000" Opacity="0.1" BlurRadius="4" ShadowDepth="1.5"/></Border.Effect>
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.86"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderThickness" Value="3"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderThickness" Value="2"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
         """);
@@ -37,13 +37,13 @@ internal sealed class ThemeColorPicker : UserControl
         CustomBackground = ThemeColors.NormalizeHex(settings.CustomThemeBackground);
         CustomForeground = ThemeColors.NormalizeHex(settings.CustomThemeForeground);
         dark = settings.Theme == "dark";
-        var grid = new UniformGrid { Columns = 3, Margin = new Thickness(-6, 0, -6, 10) };
+        var grid = new UniformGrid { Columns = 2, Rows = 6, Width = 180, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 6) };
         foreach (var id in ThemeColors.Presets.Select(preset => preset.Id).Append(ThemeColors.CustomId))
         {
             var tile = new Button
             {
-                Content = "Aa", Height = 92, Margin = new Thickness(6), Padding = new Thickness(0),
-                FontSize = 26, FontWeight = FontWeights.SemiBold, Template = TileTemplate,
+                Content = "Aa", Height = 46, Margin = new Thickness(3), Padding = new Thickness(0),
+                FontSize = 16, FontWeight = FontWeights.SemiBold, Template = TileTemplate,
                 Tag = id, BorderThickness = new Thickness(0),
                 HorizontalAlignment = HorizontalAlignment.Stretch
             };
@@ -88,7 +88,7 @@ internal sealed class ThemeColorPicker : UserControl
             tile.Background = Brush(colors.Background);
             tile.Foreground = Brush(colors.Foreground);
             tile.BorderBrush = Brush(colors.Foreground);
-            tile.BorderThickness = new Thickness(SelectedId == id ? 3 : 0);
+            tile.BorderThickness = new Thickness(SelectedId == id ? 2 : 0);
             var label = Localizer.Text("ThemeColors." + id);
             tile.ToolTip = label;
             AutomationProperties.SetName(tile, label);

@@ -25,13 +25,13 @@ internal sealed class ThemeColorPicker : UserControl
         CustomBackground = ThemeColors.NormalizeHex(settings.CustomThemeBackground);
         CustomForeground = ThemeColors.NormalizeHex(settings.CustomThemeForeground);
         dark = settings.Theme == "dark";
-        var grid = new UniformGrid { Columns = 3, Margin = new Thickness(-6, 0, -6, 10) };
+        var grid = new UniformGrid { Columns = 2, Rows = 6, Width = 180, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 6) };
         foreach (var id in ThemeColors.Presets.Select(preset => preset.Id).Append(ThemeColors.CustomId))
         {
             var tile = new Button
             {
-                Content = "Aa", Height = 92, Margin = new Thickness(6), Padding = new Thickness(0),
-                FontSize = 26, FontWeight = FontWeight.SemiBold, Tag = id,
+                Content = "Aa", Height = 46, Margin = new Thickness(3), Padding = new Thickness(0),
+                FontSize = 16, FontWeight = FontWeight.SemiBold, Tag = id,
                 BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch
             };
             tile.Classes.Add("theme-color");
@@ -76,7 +76,7 @@ internal sealed class ThemeColorPicker : UserControl
             tile.Background = Brush(colors.Background);
             tile.Foreground = Brush(colors.Foreground);
             tile.BorderBrush = Brush(colors.Foreground);
-            tile.BorderThickness = new Thickness(SelectedId == id ? 3 : 0);
+            tile.BorderThickness = new Thickness(SelectedId == id ? 2 : 0);
             var label = Localizer.Text("ThemeColors." + id);
             ToolTip.SetTip(tile, label);
             AutomationProperties.SetName(tile, label);
