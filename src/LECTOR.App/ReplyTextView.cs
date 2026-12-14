@@ -60,9 +60,10 @@ public sealed class ReplyTextView : RichTextBox
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.Property == ForegroundProperty && IsLoaded)
+        if (e.Property == ForegroundProperty && IsLoaded && renderedText is { } text &&
+            (text.Contains('$') || text.Contains(@"\(") || text.Contains(@"\[")))
         {
-            // The formula vector uses the current theme's ink when it is built.
+            // Ordinary runs already use dynamic resources. Only formulas bake the ink into a drawing.
             renderedText = null;
             QueueRender();
         }

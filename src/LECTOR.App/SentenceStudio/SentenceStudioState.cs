@@ -21,7 +21,7 @@ internal sealed class SentenceStudioState(SentenceAnalysis analysis)
     public TextSpan? Selection { get; private set; }
     public TextSpan? Focus { get; private set; }
     public SyntaxNode? SelectedNode => NodeId is not null ? byId.GetValueOrDefault(NodeId) : null;
-    public bool HasBranches => Analysis.Nodes.Any(node => node.ParentId is not null && Parent(node) is { IsJunction: false } && InFocus(node));
+    public bool HasBranches => Analysis.Nodes.Any(node => node.ParentId is not null && InFocus(node));
     public bool AreAllExpanded => VisibleNodes().Count == Math.Min(MaximumRenderedRows, Analysis.Nodes.Count(InFocus));
 
     internal (int? Depth, string[] Expanded, string[] Collapsed) Expansion()
@@ -81,7 +81,6 @@ internal sealed class SentenceStudioState(SentenceAnalysis analysis)
         // Completed short branches need no alignment. An unfinished shallower branch does.
         foreach (var node in visible)
         {
-            if (node.IsJunction) continue;
             var level = Level(node);
             deepest = Math.Max(deepest, level);
             if (level < shallowest && children[node.Id].Any(child => InFocus(child) && !ids.Contains(child.Id)))
@@ -125,7 +124,7 @@ internal sealed class SentenceStudioState(SentenceAnalysis analysis)
         return true;
     }
 
-    public bool HasChildren(string id) => byId.GetValueOrDefault(id) is { IsJunction: false } && children.Contains(id);
+    public bool HasChildren(string id) => children.Contains(id);
 
     public IReadOnlyList<SyntaxNode> VisibleNodes()
         => visibleNodes ??= BuildVisibleNodes();
@@ -142,13 +141,17 @@ internal sealed class SentenceStudioState(SentenceAnalysis analysis)
             if (result.Count >= MaximumRenderedRows || (!locallyVisible && !VisibleByDepth(node)) || !InFocus(node))
                 return;
 
+            var index = result.Count;
             result.Add(node);
-            if (locallyCollapsed.Contains(node.Id))
-                return;
-
-            var showNextLevel = node.IsJunction || locallyExpanded.Contains(node.Id);
-            foreach (var child in children[node.Id])
-                Visit(child, showNextLevel);
+            if (!locallyCollapsed.Contains(node.Id))
+            {
+                var showNextLevel = locallyExpanded.Contains(node.Id);
+                foreach (var child in children[node.Id])
+                    Visit(child, showNextLevel);
+            }
+            // The junction is a full sentence card until its matrix clauses are visible.
+            if (node.IsJunction && result.Count == index + 1)
+                result[index] = node with { IsJunction = false };
         }
     }
 
@@ -156,7 +159,8 @@ internal sealed class SentenceStudioState(SentenceAnalysis analysis)
 
     public bool Select(string id)
     {
-        if (!byId.TryGetValue(id, out var node) || node.IsJunction)
+        if (!byId.TryGetValue(id, out var node) ||
+            node.IsJunction && VisibleNodes().Any(item => item.Id == id && item.IsJunction))
             return false;
         Choose(node.Span, node);
         return true;
@@ -207,18 +211,20 @@ internal sealed class SentenceStudioState(SentenceAnalysis analysis)
     }
 
     private bool VisibleByDepth(SyntaxNode node) => depthLimit is { } depth ? Level(node) <= depth :
-        Level(node) == node.Depth && node.Depth <= 2 && node.NodeType is (SyntaxNodeType.Sentence or SyntaxNodeType.MainClause or
+        !HasJunctionAncestor(node) && node.Depth <= 2 && node.NodeType is (SyntaxNodeType.Sentence or SyntaxNodeType.MainClause or
             SyntaxNodeType.Subject or SyntaxNodeType.Predicate or SyntaxNodeType.DirectObject or
             SyntaxNodeType.IndirectObject or SyntaxNodeType.Complement or SyntaxNodeType.Adverbial);
 
     private SyntaxNode? Parent(SyntaxNode node) => node.ParentId is not null ? byId.GetValueOrDefault(node.ParentId) : null;
 
-    internal int Level(SyntaxNode node)
+    internal int Level(SyntaxNode node) => node.Depth;
+
+    private bool HasJunctionAncestor(SyntaxNode node)
     {
         if (hasJunction)
             for (var parent = Parent(node); parent is not null; parent = Parent(parent))
-                if (parent.IsJunction) return node.Depth - 1;
-        return node.Depth;
+                if (parent.IsJunction) return true;
+        return false;
     }
 
     private SyntaxNode? FindNode(TextSpan span) => bySpecificity.FirstOrDefault(node =>

@@ -45,7 +45,7 @@
     <s:String x:Key="Studio.ArchiveCategoryName">分类名称</s:String>
     <s:String x:Key="Studio.ArchiveInvalidCategory">请输入一个尚未使用的分类名称。</s:String>
     <s:String x:Key="Studio.ArchiveWriteFailed">无法保存档案更改。请重试。</s:String>
-    <s:String x:Key="Studio.ArchiveSelectAll">全选当前结果</s:String>
+    <s:String x:Key="Studio.ArchiveSelectAll">全选</s:String>
     <s:String x:Key="Studio.ArchiveDeleteEntries">删除所选</s:String>
     <s:String x:Key="Studio.ArchiveDeleteCount">删除所选（{0}）</s:String>
     <s:String x:Key="Studio.ArchiveDeleteEntryConfirm">永久删除选中的 {0} 条记录？</s:String>

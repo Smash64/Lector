@@ -17,7 +17,6 @@ public partial class SentenceStudioWorkspace : UserControl
     private SentenceStudioHistory? history;
     private long historyListRevision;
     private bool deletingHistory;
-    private bool archiveSourceWasVisible;
     private CancellationTokenSource? currentRequest;
     private string? analysisSource;
     private string? displayedSource;
@@ -29,6 +28,16 @@ public partial class SentenceStudioWorkspace : UserControl
     public SentenceStudioWorkspace()
     {
         InitializeComponent();
+        while (WorkspaceTools.Children.Count > 0)
+        {
+            var button = WorkspaceTools.Children[0];
+            WorkspaceTools.Children.RemoveAt(0);
+            AnalysisView.StructureTools.Children.Add(button);
+        }
+        WorkspaceHeader.Children.Remove(WorkspaceDetails);
+        AnalysisView.WorkspaceDetailsHost.Content = WorkspaceDetails;
+        ((Panel)WorkspaceHeader.Parent).Children.Remove(WorkspaceHeader);
+        HistoryPopup.PlacementTarget = HistoryButton;
         DataObject.AddPastingHandler(SourceEditor, JoinPastedSourceLines);
     }
 
@@ -48,32 +57,20 @@ public partial class SentenceStudioWorkspace : UserControl
         closed = true;
         viewRevision++;
         currentRequest?.Cancel();
-        CloseArchive(restoreSource: false);
     }
 
     internal void Escape()
     {
-        if (!CloseHistoryPopup() && !TryLeaveArchive() && !AnalysisView.ExitStructureFullScreen() && !AnalysisView.ClearFocusMode())
+        if (!CloseHistoryPopup() && !AnalysisView.ExitStructureFullScreen() && !AnalysisView.ClearFocusMode())
             CloseRequested?.Invoke();
     }
 
-    private void Close_Click(object sender, RoutedEventArgs args)
-    {
-        if (!CloseArchive())
-            CloseRequested?.Invoke();
-    }
 
     private void Workspace_PreviewKeyDown(object sender, KeyEventArgs args) => HandleStudioKey(args);
 
     internal void HandleStudioKey(KeyEventArgs args)
     {
         var modifiers = Keyboard.Modifiers;
-        if (ArchiveHost.Visibility == Visibility.Visible)
-        {
-            if (args.Key == Key.Escape && modifiers == ModifierKeys.None)
-                args.Handled = TryLeaveArchive();
-            return;
-        }
         if (args.Key == Key.F11 && modifiers == ModifierKeys.None)
         {
             AnalysisView.ToggleStructureFullScreen();
@@ -87,11 +84,7 @@ public partial class SentenceStudioWorkspace : UserControl
 
     private void Stop_Click(object sender, RoutedEventArgs args) => currentRequest?.Cancel();
 
-    private async void Analyze_Click(object sender, RoutedEventArgs args)
-    {
-        CloseArchive(restoreSource: false);
-        await AnalyzeAsync();
-    }
+    private async void Analyze_Click(object sender, RoutedEventArgs args) => await AnalyzeAsync();
 
     private async Task AnalyzeAsync()
     {
@@ -226,7 +219,6 @@ public partial class SentenceStudioWorkspace : UserControl
 
     private void ToggleSource_Click(object sender, RoutedEventArgs args)
     {
-        CloseArchive(restoreSource: false);
         var opening = SourcePanel.Visibility != Visibility.Visible;
         SetSourceEditorVisible(opening);
         if (opening || currentRequest is not null)
@@ -261,7 +253,6 @@ public partial class SentenceStudioWorkspace : UserControl
         var busy = currentRequest is not null;
         AnalyzeButton.IsEnabled = !busy && HasAnalyzableSource();
         HistoryButton.IsEnabled = !busy && history is not null;
-        ArchiveButton.IsEnabled = !busy && history is not null;
         SourceEditor.IsReadOnly = busy;
         StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         var desiredLabel = analysisSource == SourceEditor.Text ? "Studio.AnalyzeAgain" : "Studio.Analyze";
@@ -279,7 +270,6 @@ public partial class SentenceStudioWorkspace : UserControl
         if (currentRequest is not null || deletingHistory || history is not { } store || CloseHistoryPopup())
             return;
 
-        CloseArchive();
         var revision = ++historyListRevision;
         HistoryEntries.Language = XmlLanguage.GetLanguage(Localizer.Culture.Name);
         SetHistoryMessage("Studio.HistoryLoading");
@@ -312,47 +302,6 @@ public partial class SentenceStudioWorkspace : UserControl
         return true;
     }
 
-    private async void Archive_Click(object sender, RoutedEventArgs args)
-    {
-        if (CloseArchive() || currentRequest is not null || deletingHistory || history is not { } store)
-            return;
-
-        CloseHistoryPopup();
-        AnalysisView.ExitStructureFullScreen();
-        archiveSourceWasVisible = SourcePanel.Visibility == Visibility.Visible;
-        SetSourceEditorVisible(false);
-        AnalysisView.Visibility = Visibility.Collapsed;
-        if (ArchiveHost.Content is not SentenceStudioArchive archive)
-        {
-            archive = new SentenceStudioArchive();
-            archive.OpenRequested += OpenArchivedEntryAsync;
-            ArchiveHost.Content = archive;
-        }
-        ArchiveHost.Visibility = Visibility.Visible;
-        await archive.OpenAsync(store);
-    }
-
-    private bool TryLeaveArchive() => ArchiveHost.Visibility == Visibility.Visible &&
-        ArchiveHost.Content is SentenceStudioArchive archive && (archive.TryEscape() || CloseArchive());
-
-    private bool CloseArchive(bool restoreSource = true)
-    {
-        if (ArchiveHost.Visibility != Visibility.Visible || ArchiveHost.Content is not SentenceStudioArchive archive)
-            return false;
-
-        archive.Close();
-        ArchiveHost.Visibility = Visibility.Collapsed;
-        AnalysisView.Visibility = Visibility.Visible;
-        if (restoreSource && archiveSourceWasVisible)
-            SetSourceEditorVisible(true);
-        return true;
-    }
-
-    private async Task OpenArchivedEntryAsync(ArchiveEntry entry)
-    {
-        await OpenSavedAnalysisAsync(entry);
-    }
-
     internal Task OpenSavedAnalysisAsync(ArchiveEntry entry)
     {
         if (currentRequest is not null || deletingHistory)
@@ -360,7 +309,6 @@ public partial class SentenceStudioWorkspace : UserControl
 
         CloseHistoryPopup();
         AnalysisView.ExitStructureFullScreen();
-        CloseArchive(restoreSource: false);
         return OpenHistoryAsync(entry);
     }
 

@@ -25,9 +25,15 @@ internal static partial class Probe
         var parsed = LegacyAnalysisAdapter.Convert(source, reply);
         Require(parsed.Issues.Count == 0, "The junction fixture failed to align.");
         view.ShowAnalysis(parsed.Analysis);
+        Click(Named<Button>(view, "BlocksTab"));
+        Require(BlockIds(blocks).SetEquals(["1"]) && BlockText(blocks, "1") == source,
+            "A new coordinated sentence should start as one card containing the entire sentence.");
         SetAllBranches(view, expanded: false);
+        Require(BlockIds(blocks).SetEquals(["1"]) && BlockText(blocks, "1") == source,
+            "Collapse all did not restore the complete source card.");
+        Click(Named<Button>(view, "NextLevelButton"));
         Require(BlockIds(blocks).SetEquals(["1", "2", "3", "5"]) && BlockText(blocks, "1") == "",
-            "The three matrix cards must remain visible at the junction's level.");
+            "The first expansion must display the point with exactly three separate matrix cards.");
         Click(Named<Button>(view, "NextLevelButton"));
         Require(BlockIds(blocks).Contains("4"), "The next level did not reveal the time clause.");
         Click(Named<Button>(view, "TreeTab"));
@@ -75,6 +81,32 @@ internal static partial class Probe
             Require(FindCardBody(blocks) is { FontSize: 30 }, "The shared text size did not scale the semantic cards.");
         }
         finally { Application.Current.Resources["ChatContentFontSize"] = savedSize; }
+
+        const string strether = ".But Strether’s sense of these things, and Strether’s only, should avail me for showing them; I should know them but through his more or less groping knowledge of them, since his very gropings would figure among his most interesting motions, and a full observance of the rich rigour I speak of would give me more of the effect I should be most “after” than all other possible observances together.";
+        const string stretherReply = """
+            @en
+            0 S||
+            1 M|First matrix clause|But Strether’s sense of these things, and Strether’s only, should avail me for showing them
+            1 C|Second matrix clause|I should know them but through his more or less groping knowledge of them
+            2 R|Cause|since his very gropings would figure among his most interesting motions
+            1 C|Third matrix clause|and a full observance of the rich rigour I speak of would give me more of the effect I should be most “after” than all other possible observances together
+            @end
+            """;
+        var longSentence = LegacyAnalysisAdapter.Convert(strether, stretherReply).Analysis;
+        view.ShowAnalysis(longSentence);
+        Click(Named<Button>(view, "TreeTab"));
+        await Until(() => GraphIds().SetEquals(["1"]), "The long coordinated sentence did not start folded.");
+        Require(OriginalGraphText(graph, "1") == strether, "The folded graph card truncated the long sentence.");
+        var viewport = (ScrollViewer)graph.GetType().GetField("viewport", Hidden)!.GetValue(graph)!;
+        Require(viewport.ToolTip is null, "The graph background still has a hover hint.");
+        Click(Named<Button>(view, "NextLevelButton"));
+        await Until(() => GraphIds().SetEquals(["1", "2", "3", "5"]), "The long coordinated sentence did not expand into three branches.");
+        Click(GraphNodeButton(graph, "1"));
+        await Until(() => GraphIds().SetEquals(["1"]), "Clicking the point did not collapse the branches.");
+        Require(OriginalGraphText(graph, "1") == strether, "Collapsing the long sentence did not restore its complete card.");
+        Console.WriteLine("Junctions: full initial card, three matrix branches, one-level navigation, point collapse and no background hint passed.");
+
+        HashSet<string> GraphIds() => GraphElements(graph).Keys.Cast<string>().ToHashSet(StringComparer.Ordinal);
 
         static TextBlock? FindCardBody(DependencyObject element)
         {

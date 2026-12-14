@@ -7,7 +7,8 @@
         <Style x:Key="StudioTool" TargetType="Button" BasedOn="{StaticResource IconButton}">
             <Setter Property="Width" Value="31"/>
             <Setter Property="Height" Value="30"/>
-            <Setter Property="Margin" Value="0,0,3,4"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,2,0"/>
             <Style.Triggers>
                 <Trigger Property="Tag" Value="Selected">
                     <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
@@ -17,7 +18,6 @@
         </Style>
         <Style x:Key="StudioViewMode" TargetType="Button" BasedOn="{StaticResource StudioTool}">
             <Setter Property="Width" Value="35"/>
-            <Setter Property="Height" Value="28"/>
             <Setter Property="Margin" Value="0"/>
             <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
             <Style.Triggers>
@@ -45,9 +45,9 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <StackPanel Margin="12,9,12,5">
-            <WrapPanel>
-                <Border Background="{DynamicResource ControlSurface}" CornerRadius="8" Padding="2" Margin="0,0,10,4">
+        <StackPanel Margin="12,3,12,3">
+            <WrapPanel x:Name="StructureTools">
+                <Border Background="{DynamicResource ControlSurface}" CornerRadius="8" Padding="1" Margin="0,0,6,0">
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="BlocksTab" Style="{StaticResource StudioViewMode}" Click="Blocks_Click" Tag="Selected"
                                 ToolTip="{DynamicResource Studio.Blocks}" AutomationProperties.Name="{DynamicResource Studio.Blocks}">
@@ -66,14 +66,14 @@
                         </Button>
                     </StackPanel>
                 </Border>
-                <Border Background="{DynamicResource ControlSurface}" CornerRadius="8" Padding="1" Margin="0,0,6,4">
+                <Border Background="{DynamicResource ControlSurface}" CornerRadius="8" Padding="1" Margin="0,0,4,0">
                     <StackPanel Orientation="Horizontal">
-                        <Button x:Name="PreviousLevelButton" Style="{StaticResource StudioTool}" Margin="0" Height="28"
+                        <Button x:Name="PreviousLevelButton" Style="{StaticResource StudioTool}" Margin="0"
                                 ToolTip="{DynamicResource Studio.PreviousLevel}" AutomationProperties.Name="{DynamicResource Studio.PreviousLevel}"
                                 Click="PreviousLevel_Click" IsEnabled="False">
                             <Path Style="{StaticResource LineIcon}" Data="M 15 4 L 7 12 L 15 20"/>
                         </Button>
-                        <Button x:Name="NextLevelButton" Style="{StaticResource StudioTool}" Margin="0" Height="28"
+                        <Button x:Name="NextLevelButton" Style="{StaticResource StudioTool}" Margin="0"
                                 ToolTip="{DynamicResource Studio.NextLevel}" AutomationProperties.Name="{DynamicResource Studio.NextLevel}"
                                 Click="NextLevel_Click" IsEnabled="False">
                             <Path Style="{StaticResource LineIcon}" Data="M 9 4 L 17 12 L 9 20"/>
@@ -111,6 +111,7 @@
                           Data="M 12 3 L 12 14 M 7.5 9.5 L 12 14 L 16.5 9.5 M 4 15.5 L 4 19 A 1.5 1.5 0 0 0 5.5 20.5 L 18.5 20.5 A 1.5 1.5 0 0 0 20 19 L 20 15.5"/>
                 </Button>
             </WrapPanel>
+            <ContentControl x:Name="WorkspaceDetailsHost" HorizontalContentAlignment="Stretch"/>
             <TextBlock x:Name="FocusCaption" Visibility="Collapsed" Foreground="{DynamicResource Muted}"
                        Margin="4,1,4,4" FontSize="12" TextTrimming="CharacterEllipsis"
                        AutomationProperties.LiveSetting="Polite"/>
@@ -138,7 +139,7 @@
                                  PreviewKeyDown="Original_KeyDown" PreviewKeyUp="Original_KeyUp" LostKeyboardFocus="Original_LostKeyboardFocus"
                                  MouseMove="Original_MouseMove">
                         <RichTextBox.ContextMenu>
-                            <ContextMenu>
+                            <ContextMenu Style="{DynamicResource ConversationContextMenu}">
                                 <MenuItem Header="{DynamicResource Studio.CopyOriginal}" Click="CopyOriginal_Click"/>
                                 <MenuItem Header="{DynamicResource Studio.CopySelection}" Click="CopySelection_Click"/>
                             </ContextMenu>
@@ -177,13 +178,14 @@
                              AutomationProperties.Name="{DynamicResource Studio.Blocks}" SelectionChanged="Block_SelectionChanged"
                              MouseDoubleClick="Block_DoubleClick">
                         <ListBox.ContextMenu>
-                            <ContextMenu>
+                            <ContextMenu Style="{DynamicResource ConversationContextMenu}">
                                 <MenuItem Header="{DynamicResource Studio.CopyStructure}" Click="CopyStructure_Click"/>
                                 <MenuItem Header="{DynamicResource Studio.CopyExplanation}" Click="CopyExplanation_Click"/>
                             </ContextMenu>
                         </ListBox.ContextMenu>
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
+                                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                                 <Setter Property="Padding" Value="0"/>
                                 <Setter Property="Background" Value="Transparent"/>
@@ -211,12 +213,19 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Grid>
-                                    <Ellipse x:Name="BranchJunction" Fill="{DynamicResource Accent}" Width="10" Height="10"
-                                             HorizontalAlignment="Left" Margin="10,4,0,8" Visibility="Collapsed" IsHitTestVisible="False"/>
+                                    <Button x:Name="BranchJunction" Width="10" Height="10" MinHeight="0" Padding="0"
+                                            HorizontalAlignment="Left" Margin="10,4,0,8" Visibility="Collapsed"
+                                            Cursor="Hand" Click="ToggleBranch_Click" AutomationProperties.Name="{Binding DisclosureLabel}">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Ellipse Fill="{DynamicResource Accent}"/>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
                                 <Border x:Name="BlockCard" Margin="{Binding Indent}" Padding="{Binding Padding}" CornerRadius="6"
                                         ToolTipService.IsEnabled="{Binding HasHoverText}" ToolTipService.InitialShowDelay="350"
                                         AutomationProperties.HelpText="{Binding HoverText}"
-                                        BorderThickness="3,0,0,0" BorderBrush="{Binding Rail}" Background="{DynamicResource ControlSurface}">
+                                        BorderThickness="3,0,0,0" BorderBrush="{DynamicResource RailOther}" Background="{DynamicResource ControlSurface}">
                                     <Border.ToolTip>
                                         <ToolTip>
                                             <TextBlock Text="{Binding PlacementTarget.DataContext.HoverText, RelativeSource={RelativeSource AncestorType=ToolTip}}"
@@ -229,7 +238,7 @@
                                                 VerticalAlignment="Top" Click="ToggleBranch_Click"
                                                 AutomationProperties.Name="{Binding DisclosureLabel}" ToolTip="{Binding DisclosureLabel}"/>
                                         <StackPanel>
-                                            <TextBlock Foreground="{DynamicResource Muted}" FontWeight="SemiBold" FontSize="{DynamicResource StudioCaptionSize}" TextWrapping="Wrap"><Run Text="{Binding Number, Mode=OneWay}" Foreground="{DynamicResource Accent}"/><Run Text="{Binding Label, Mode=OneWay}"/></TextBlock>
+                                            <TextBlock Foreground="{DynamicResource Muted}" FontWeight="SemiBold" FontSize="{DynamicResource StudioCaptionSize}" TextWrapping="Wrap"><Run Text="{Binding Number, Mode=OneWay}" Foreground="{DynamicResource AccentInk}"/><Run Text="{Binding Label, Mode=OneWay}"/></TextBlock>
                                             <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource Muted}"
                                                        FontSize="{DynamicResource StudioCaptionSize}" TextWrapping="Wrap" Margin="0,2,0,0">
                                                 <TextBlock.Style>
@@ -251,6 +260,21 @@
                                 </Border>
                                 </Grid>
                                 <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Rail}" Value="RailMain">
+                                        <Setter TargetName="BlockCard" Property="BorderBrush" Value="{DynamicResource RailMain}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Rail}" Value="RailSubordinate">
+                                        <Setter TargetName="BlockCard" Property="BorderBrush" Value="{DynamicResource RailSubordinate}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Rail}" Value="RailCoordinate">
+                                        <Setter TargetName="BlockCard" Property="BorderBrush" Value="{DynamicResource RailCoordinate}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                        <Setter TargetName="BlockCard" Property="Background" Value="{DynamicResource HoverSurface}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                        <Setter TargetName="BlockCard" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding IsJunction}" Value="True">
                                         <Setter TargetName="BlockCard" Property="Visibility" Value="Collapsed"/>
                                         <Setter TargetName="BranchJunction" Property="Visibility" Value="Visible"/>
@@ -261,7 +285,7 @@
                     </ListBox>
                     <ContentControl x:Name="GraphHost" Grid.Row="1" Visibility="Collapsed">
                         <ContentControl.ContextMenu>
-                            <ContextMenu>
+                            <ContextMenu Style="{DynamicResource ConversationContextMenu}">
                                 <MenuItem Header="{DynamicResource Studio.CopyStructure}" Click="CopyStructure_Click"/>
                                 <MenuItem Header="{DynamicResource Studio.CopyExplanation}" Click="CopyExplanation_Click"/>
                             </ContextMenu>

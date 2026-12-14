@@ -60,6 +60,7 @@ public partial class FloatingChatWindow : Window
 
     internal ChatSurface Surface => SurfaceHost;
     internal event Action<bool>? WorkspaceRequested;
+    internal event Action? SyntaxWorkspaceRequested;
     internal event Action<bool>? SelectionStateChanged;
 
     internal void ShowChat(bool pin, bool activate)
@@ -270,8 +271,11 @@ public partial class FloatingChatWindow : Window
     private async void Rename_Click(object sender, RoutedEventArgs e) => await ConversationDialogs.RenameAsync(this, _conversations);
     private void Workspace_Click(object sender, RoutedEventArgs e) => WorkspaceRequested?.Invoke(false);
     private void Home_Click(object sender, RoutedEventArgs e) => WorkspaceRequested?.Invoke(true);
-    private void SentenceStudio_Click(object sender, RoutedEventArgs e) =>
-        _studioSessions.Show(this, ChatNavigation, SentenceStudioHost, _conversations);
+    private void SentenceStudio_Click(object sender, RoutedEventArgs e)
+    {
+        if (SyntaxWorkspaceRequested is { } open) open();
+        else _studioSessions.Show(this, ChatNavigation, SentenceStudioHost, _conversations);
+    }
     private void Hide_Click(object sender, RoutedEventArgs e) => HideWithPlacement();
 
     private void Pin_Click(object sender, RoutedEventArgs e)

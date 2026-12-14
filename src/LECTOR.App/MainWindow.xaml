@@ -1,4 +1,4 @@
-<Window x:Class="Lector.App.MainWindow"
+<Window Style="{DynamicResource {x:Type Window}}" x:Class="Lector.App.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:app="clr-namespace:Lector.App"
@@ -22,7 +22,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Card" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                <Setter TargetName="Card" Property="Background" Value="{DynamicResource HoverSurface}"/>
                                 <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
@@ -44,7 +44,7 @@
             </Setter>
         </Style>
     </Window.Resources>
-    <Grid>
+    <Grid Background="{DynamicResource Page}">
     <DockPanel x:Name="MainNavigation">
         <Border DockPanel.Dock="Top" Background="{DynamicResource CardSurface}" BorderBrush="{DynamicResource Line}"
                 BorderThickness="0,0,0,1" Padding="17,6">
@@ -60,9 +60,15 @@
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource StudioEntryButton}">
                             <Setter Property="MinWidth" Value="66"/>
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                            <Setter Property="FontWeight" Value="Normal"/>
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsVisible, ElementName=ChatDetail}" Value="True">
-                                    <Setter Property="MinWidth" Value="34"/>
+                                <DataTrigger Binding="{Binding IsVisible, ElementName=SentenceStudioHost}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -70,17 +76,7 @@
                     <StackPanel Orientation="Horizontal" Margin="5,0">
                         <Path Style="{StaticResource LineIcon}" Data="{StaticResource Icon.Syntax}" VerticalAlignment="Center"/>
                         <TextBlock x:Name="SentenceStudioLabel" Text="{DynamicResource Studio.Open}" Margin="5,0,0,0"
-                                   VerticalAlignment="Center">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsVisible, ElementName=ChatDetail}" Value="True">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                                   VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="FloatButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Click="Float_Click"
@@ -136,6 +132,8 @@
     </ToggleButton></WrapPanel>
             </DockPanel>
         </Border>
+        <Grid>
+        <DockPanel x:Name="WorkspaceContent">
         <Border x:Name="StatusFooter" DockPanel.Dock="Bottom" Background="{DynamicResource CardSurface}" BorderBrush="{DynamicResource Line}"
                 BorderThickness="0,1,0,0" Padding="17,5" Visibility="Collapsed">
             <TextBlock x:Name="StatusText" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
@@ -209,7 +207,7 @@
                                         <Button Style="{StaticResource ChatPreviewButton}" Click="ChatCard_Click"
                                                 ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}">
                                             <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"
+                                                <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis"
                                                            FontSize="16" FontWeight="SemiBold"/>
                                                 <StackPanel x:Name="CardDetails">
                                                     <TextBlock Text="{Binding Preview}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
@@ -224,7 +222,7 @@
                                                   AutomationProperties.Name="{Binding Title}"
                                                   IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=TwoWay}">
                                             <CheckBox.Style>
-                                                <Style TargetType="CheckBox">
+                                                <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding SelectionMode, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="Multiple">
@@ -250,11 +248,20 @@
                     <app:ChatSurface x:Name="Chat"/>
                 </DockPanel>
             </Grid>
-            <ContentControl x:Name="ConversationArchiveHost" Visibility="Collapsed"
-                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+            <DockPanel x:Name="ArchivePage" Visibility="Collapsed">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,9">
+                    <ToggleButton x:Name="ArchiveChats" Style="{StaticResource NavButton}" Tag="Chats" Click="ArchiveScope_Click"
+                                  Content="{DynamicResource Main.Chats}"/>
+                    <ToggleButton x:Name="ArchiveSyntax" Style="{StaticResource NavButton}" Tag="Syntax" Click="ArchiveScope_Click"
+                                  Content="{DynamicResource Studio.Open}"/>
+                </StackPanel>
+                <ContentControl x:Name="ConversationArchiveHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+            </DockPanel>
         </Grid>
-    </DockPanel>
+        </DockPanel>
     <ContentControl x:Name="SentenceStudioHost" Visibility="Collapsed"
                     HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        </Grid>
+    </DockPanel>
     </Grid>
 </Window>

@@ -31,14 +31,41 @@
     <ControlTemplate x:Key="ToolbarButtonTemplate" TargetType="ButtonBase">
         <Border x:Name="Surface" Margin="{TemplateBinding Padding}" Background="{TemplateBinding Background}"
                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
-                              RecognizesAccessKey="True"/>
+            <Grid>
+                <Border x:Name="HoverWash" CornerRadius="7" Opacity="0" IsHitTestVisible="False"
+                        Background="{DynamicResource HoverSurface}"/>
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </Grid>
         </Border>
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                <Setter TargetName="HoverWash" Property="Opacity" Value="1"/>
             </Trigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+                    <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True"/>
+                    <Condition Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="False"/>
+                </MultiDataTrigger.Conditions>
+                <MultiDataTrigger.EnterActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="HoverWash" Storyboard.TargetProperty="Opacity"
+                                             From="0" To="1" Duration="0:0:0.10" FillBehavior="Stop"/>
+                        </Storyboard>
+                    </BeginStoryboard>
+                </MultiDataTrigger.EnterActions>
+                <MultiDataTrigger.ExitActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="HoverWash" Storyboard.TargetProperty="Opacity"
+                                             To="0" Duration="0:0:0.12" FillBehavior="Stop"/>
+                        </Storyboard>
+                    </BeginStoryboard>
+                </MultiDataTrigger.ExitActions>
+            </MultiDataTrigger>
             <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="HoverWash" Property="Opacity" Value="0"/>
                 <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ActionPressed}"/>
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
@@ -118,6 +145,7 @@
     </Style>
     <Style x:Key="StudioEntryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
         <Setter Property="BorderBrush" Value="Transparent"/>
         <Setter Property="Padding" Value="10,4"/>
         <Setter Property="MinHeight" Value="29"/>
@@ -164,7 +192,9 @@
         <Setter Property="Template" Value="{StaticResource ToolbarButtonTemplate}"/>
         <Style.Triggers>
             <Trigger Property="IsChecked" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
                 <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">

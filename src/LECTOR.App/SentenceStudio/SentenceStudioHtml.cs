@@ -130,7 +130,7 @@ internal static class SentenceStudioHtml
                         json.WriteNumberValue(node.StartOffset);
                         json.WriteNumberValue(node.Length);
                         json.WriteStringValue(node.NodeType.ToString());
-                        json.WriteStringValue(node.IsJunction ? "" : string.IsNullOrWhiteSpace(node.Label) ? types[node.NodeType] : node.Label);
+                        json.WriteStringValue(string.IsNullOrWhiteSpace(node.Label) ? types[node.NodeType] : node.Label);
                         var excerpt = excerpts[node.Id];
                         json.WriteStringValue((node.ChildIds.Count != 0 || node.IsModifierGroup) &&
                             !analysis.OriginalText.AsSpan(node.StartOffset, node.Length).SequenceEqual(excerpt) ? excerpt : null);

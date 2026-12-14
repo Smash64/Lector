@@ -16,6 +16,7 @@ internal sealed class SentenceStudioSessions(string dataDirectory) : IDisposable
     private PageHost? activeHost;
     private FullScreenHost? fullScreen;
     private readonly SentenceStudioHistory history = new(dataDirectory);
+    internal IReadingArchive Archive => history;
 
     internal bool IsOpen(Window window) => activeHost?.Window == window;
 

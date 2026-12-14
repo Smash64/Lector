@@ -241,7 +241,7 @@ internal sealed class SentenceGraphView : UserControl
         if (node.IsJunction)
             return (new SentenceGraphNode(node.Id, "", "", 12, 12, node.ParentId, IsJunction: true), new Button
             {
-                MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(0), IsHitTestVisible = false, Focusable = false
+                MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(0), Cursor = Cursors.Hand
             });
         var label = string.IsNullOrWhiteSpace(node.Label) ? Localizer.Text($"Studio.Node.{node.NodeType}") : node.Label;
         var hasChildren = node.ChildIds.Count > 0;
@@ -294,8 +294,12 @@ internal sealed class SentenceGraphView : UserControl
     private void AddNode(PlacedSentenceNode item, Button button)
     {
         var node = item.Node;
-        AutomationProperties.SetName(button, $"{node.Label} · {node.Text}");
-        button.Click += (_, _) => ItemSelected?.Invoke(node.Id);
+        AutomationProperties.SetName(button, node.IsJunction ? GraphText("collapse") : $"{node.Label} · {node.Text}");
+        button.Click += (_, _) =>
+        {
+            if (node.IsJunction) ExpansionRequested?.Invoke(node.Id);
+            else ItemSelected?.Invoke(node.Id);
+        };
         button.MouseDoubleClick += (_, e) =>
         {
             if (e.ChangedButton != MouseButton.Left)
@@ -371,7 +375,6 @@ internal sealed class SentenceGraphView : UserControl
         SetToolLabel(zoomIn, "zoomIn");
         fit.Content = GraphText("fit");
         SetToolLabel(fit, "fit");
-        viewport.ToolTip = GraphText("move");
     }
 
     private void SetToolLabel(Button button, string key)
@@ -505,7 +508,6 @@ internal sealed class SentenceGraphView : UserControl
             "fit" => ("适应窗口", "Fit", "Ajuster"),
             "expand" => ("展开子结构", "Expand children", "Développer les enfants"),
             "collapse" => ("折叠子结构", "Collapse children", "Replier les enfants"),
-            "move" => ("双指横滑或拖动空白处可平移。按 Ctrl 滚动可缩放。", "Swipe sideways with two fingers or drag the background to pan. Ctrl and wheel zoom.", "Balayez horizontalement avec deux doigts ou glissez le fond. Ctrl et molette pour zoomer."),
             "emptyTree" => ("展开句子层级以查看语法节点。", "Increase the detail level to view grammar nodes.", "Augmentez le niveau de détail pour afficher les nœuds."),
             "limited" => ("图中只显示部分结构。缩小聚焦范围可查看更多细节。", "Only part of the graph is shown. Narrow the focus to inspect more detail.", "Une partie du graphe est visible. Resserrez la portée pour voir plus de détails."),
             _ => (key, key, key)

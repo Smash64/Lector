@@ -93,7 +93,7 @@
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                             Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
                         <Border.Effect>
-                            <DropShadowEffect Color="#253C34" BlurRadius="12" ShadowDepth="2" Opacity=".20"/>
+                            <DropShadowEffect Color="#101519" BlurRadius="12" ShadowDepth="2" Opacity=".20"/>
                         </Border.Effect>
                         <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
                     </Border>

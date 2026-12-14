@@ -31,6 +31,8 @@
     <s:String x:Key="Settings.SiwcFailed">Could not update the ChatGPT connection. Check your network and try again.</s:String>
     <s:String x:Key="Settings.SiwcPlanRequired">Allow ChatGPT plan usage in the browser authorization to get replies in LECTOR.</s:String>
     <s:String x:Key="Settings.SiwcRevocationPending">Disconnected on this device. Open ChatGPT usage settings to review the remaining access.</s:String>
+    <s:String x:Key="Settings.RefreshModels">Refresh models</s:String>
+    <s:String x:Key="Settings.ModelsUpdated">Model list updated.</s:String>
     <s:String x:Key="Settings.DefaultModel">Default model</s:String>
     <s:String x:Key="Settings.ModelAutomatic">Automatic</s:String>
     <s:String x:Key="Settings.ModelUnavailable">{0} (unavailable on this account)</s:String>
@@ -117,7 +119,8 @@
     <s:String x:Key="Capture.TextStatus">{0}  ·  {1}  ·  {2} characters</s:String>
     <s:String x:Key="Capture.IdentityRequired">Windows requires package identity for OCR on this system. Launch the installed LECTOR MSIX or enter text manually.</s:String>
     <s:String x:Key="Settings.ThemeColors">Theme colors</s:String>
-    <s:String x:Key="ThemeColors.default">Default</s:String>
+    <s:String x:Key="ThemeColors.mist">Mist</s:String>
+    <s:String x:Key="ThemeColors.green">Forest</s:String>
     <s:String x:Key="ThemeColors.gray">Gray</s:String>
     <s:String x:Key="ThemeColors.sepia">Sepia</s:String>
     <s:String x:Key="ThemeColors.grass">Grass</s:String>

@@ -39,6 +39,7 @@ internal static class DesktopUi
             "rename" => "M14 5 L19 10 M4 20 L9 19 L20 8 L16 4 L5 15 Z",
             "delete" => "M4 6 H20 M9 6 V3 H15 V6 M6 6 L7 21 H17 L18 6 M10 10 V17 M14 10 V17",
             "download" => "M12 3 V16 M6 10 L12 16 L18 10 M4 17 V21 H20 V17",
+            "history" => "M3 12 A9 9 0 1 1 5.7 18.4 M3 5 V12 H10 M12 7 V12 L16 14",
             "fit" => "M3 9 V3 H9 M15 3 H21 V9 M21 15 V21 H15 M9 21 H3 V15",
             "focus" => "M3 8 V3 H8 M16 3 H21 V8 M21 16 V21 H16 M8 21 H3 V16 M8 12 H16 M12 8 V16",
             "blocks" => "M3 3 H21 V8 H3 Z M6 10 H21 V15 H6 Z M9 17 H21 V22 H9 Z",

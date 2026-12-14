@@ -47,6 +47,12 @@ internal static partial class Probe
             var entries = Named<ListBox>(archive, "ArchiveEntries");
             var folders = Named<ListBox>(archive, "ArchiveFolders");
             await Until(() => archive.IsVisible && entries.Items.Count == 3, "The conversation archive did not open.");
+            Named<ToggleButton>(window, "ArchiveSyntax").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await Until(() => !Named<ComboBox>(archive, "ArchiveChatFilter").IsVisible && entries.Items.Count == 0,
+                "The unified archive did not switch to syntax analyses.");
+            Named<ToggleButton>(window, "ArchiveChats").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await Until(() => Named<ComboBox>(archive, "ArchiveChatFilter").IsVisible && entries.Items.Count == 3 &&
+                ReferenceEquals(host.Content, archive), "The unified archive did not switch back to conversations.");
             var folder = folders.Items.Cast<object>().Single(item => Read(item, "Name") == "旧分类");
             folders.SelectedItem = folder;
             Require(entries.Items.Count == 1 && Read(entries.Items[0]!, "Path") == one.Id.ToString("N"),
@@ -86,12 +92,27 @@ internal static partial class Probe
             ChatRole.User, text, DateTimeOffset.UtcNow, []));
     }
 
-    private static async Task VerifyArchiveUi(SentenceStudioWorkspace studio, RichTextBox original)
+    private static async Task VerifyArchiveUi(MainWindow window, SentenceStudioWorkspace studio, RichTextBox original)
     {
-        var archiveHost = Named<ContentControl>(studio, "ArchiveHost");
-        Require(archiveHost.Content is null, "The archive should be created when first opened.");
-        var openArchive = Named<Button>(studio, "ArchiveButton");
-        Click(openArchive);
+        var archiveHost = Named<ContentControl>(window, "ConversationArchiveHost");
+        Require(Named<FrameworkElement>(window, "MainNavigation").IsVisible &&
+            Named<ToggleButton>(window, "ArchiveTab").IsVisible, "The Studio hid the shared main navigation.");
+        Require(window.TryFindResource(typeof(ScrollBar)) is Style scrollStyle &&
+            ReferenceEquals(studio.TryFindResource(typeof(ScrollBar)), scrollStyle),
+            "The main window and Studio do not share the scrollbar style.");
+        var openArchive = Named<ToggleButton>(window, "ArchiveTab");
+        var analysis = Named<SentenceStudioView>(studio, "AnalysisView");
+        var history = Named<Button>(studio, "HistoryButton");
+        var export = Named<Button>(analysis, "ExportImageButton");
+        var tools = (WrapPanel)VisualTreeHelper.GetParent(history);
+        Require(studio.FindName("BackButton") is null && studio.FindName("ArchiveButton") is null &&
+            history.Content is System.Windows.Shapes.Path && tools.Children.IndexOf(history) == tools.Children.IndexOf(export) + 1 &&
+            Math.Abs(tools.ActualHeight - 32) < 1,
+            "The toolbar should be 32 units tall and put the history icon immediately after export.");
+        foreach (var button in new[] { history, export, Named<Button>(studio, "AnalyzeButton"), Named<Button>(studio, "SourceButton") })
+            Require(Math.Abs(button.TranslatePoint(new Point(0, button.ActualHeight / 2), tools).Y - tools.ActualHeight / 2) < 1,
+                "The Studio toolbar controls should be vertically centered.");
+        openArchive.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         var archive = archiveHost.Content as FrameworkElement ?? throw new InvalidOperationException("Archive failed to open.");
         var folders = Named<ListBox>(archive, "ArchiveFolders");
         var entries = Named<ListBox>(archive, "ArchiveEntries");
@@ -160,7 +181,7 @@ internal static partial class Probe
             new TextRange(original.Document.ContentStart, original.Document.ContentEnd).Text.TrimEnd('\r', '\n') == expected,
             "Opening an archive entry did not restore its saved analysis.");
 
-        Click(openArchive);
+        openArchive.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         await Until(() => entries.Items.Count > 0 && folders.Items.Count >= 2, "The archive did not reopen.");
         folders.SelectedIndex = 0;
         await Until(() => entries.Items.Count == total, "Not all analyses were displayed for deletion.");
@@ -193,6 +214,7 @@ internal static partial class Probe
     {
         var toggle = Named<Button>(archive, "ArchiveSelectButton");
         var toolbar = toggle.Parent;
+        await Until(() => toggle.IsEnabled, "The archive was still loading when selection became available.");
         Require(Equals(toggle.Content, "选择"), "The record selection button should be labeled Select.");
         Require(entries.ItemTemplate.LoadContent() is Button { Name: "OpenArchiveEntryButton", Content: TextBlock title } &&
             TitleOnly(title), "The archive record should be a title button without a category icon.");

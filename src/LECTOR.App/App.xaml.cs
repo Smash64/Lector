@@ -97,6 +97,10 @@ public partial class App : Application
                     workspace.ShowHome();
                 else
                     workspace.ShowChats();
+            }, () =>
+            {
+                if (ShowWorkspace())
+                    workspace.ShowSentenceStudio();
             });
             MainWindow = workspace;
             workspace.Closing += Workspace_Closing;

@@ -3,17 +3,17 @@
     <Setter Property="Template">
       <ControlTemplate>
         <Border Name="Swatch" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" BoxShadow="0 3 8 0 #18000000">
+                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
           <ContentPresenter Name="SwatchContent" Content="{TemplateBinding Content}"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
         </Border>
       </ControlTemplate>
     </Setter>
   </Style>
-  <Style Selector="Button.theme-color:pointerover">
-    <Setter Property="Opacity" Value="0.86"/>
+  <Style Selector="Button.theme-color:pointerover /template/ Border#Swatch">
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
   </Style>
   <Style Selector="Button.theme-color:focus-visible /template/ Border#Swatch">
-    <Setter Property="BorderThickness" Value="3"/>
+    <Setter Property="BorderThickness" Value="2"/>
   </Style>
 </Styles>

@@ -3,7 +3,7 @@ using Lector.App.SentenceStudio;
 namespace Lector.App;
 
 internal sealed class WindowManager(ConversationManager conversations, string dataDirectory, SentenceStudioSessions studioSessions,
-    Action<bool> openWorkspace)
+    Action<bool> openWorkspace, Action openSyntaxWorkspace)
 {
     private FloatingChatWindow? floating;
 
@@ -16,6 +16,7 @@ internal sealed class WindowManager(ConversationManager conversations, string da
         {
             floating = new FloatingChatWindow(conversations, dataDirectory, studioSessions);
             floating.WorkspaceRequested += openWorkspace;
+            floating.SyntaxWorkspaceRequested += openSyntaxWorkspace;
             floating.SelectionStateChanged += active => FloatingSelectionStateChanged?.Invoke(active);
             FloatingCreated?.Invoke(floating.Surface);
         }

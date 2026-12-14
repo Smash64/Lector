@@ -14,12 +14,14 @@ public partial class MainWindow : Window
         nameof(CompactConversationCards), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
 
     private enum Section { Chats, Archive, Settings }
+    private enum ArchiveScope { Chats, Syntax }
 
     private readonly ConversationManager conversations;
     private readonly SettingsStore settingsStore;
     private readonly SentenceStudioSessions studioSessions;
     private SentenceStudioArchive? conversationArchive;
     private Section current;
+    private ArchiveScope archiveScope;
     private bool chatCardsDirty = true;
     private string statusKey = "Main.Loading";
     private object?[] statusArgs = [];
@@ -43,6 +45,7 @@ public partial class MainWindow : Window
         this.studioSessions = studioSessions;
         CompactConversationCards = compactConversationCards;
         InitializeComponent();
+        SentenceStudioHost.IsVisibleChanged += (_, _) => RefreshNavigation();
         DataContext = conversations;
         Localizer.Changed += LanguageChanged;
         conversations.ConversationsChanged += Conversations_Changed;
@@ -66,14 +69,16 @@ public partial class MainWindow : Window
 
     internal void ShowChats()
     {
+        studioSessions.Hide(this);
         ShowSection(Section.Chats);
         ChatGallery.Visibility = Visibility.Collapsed;
         ChatDetail.Visibility = Visibility.Visible;
     }
-    internal void RestoreNavigation() => ShowSection(current);
+    internal void RestoreNavigation() => RefreshNavigation();
 
     internal void ShowHome()
     {
+        studioSessions.Hide(this);
         ShowSection(Section.Chats);
         ShowGallery();
     }
@@ -83,7 +88,7 @@ public partial class MainWindow : Window
     private void SentenceStudio_Click(object sender, RoutedEventArgs e) => ShowSentenceStudio();
 
     internal SentenceStudioWorkspace ShowSentenceStudio() =>
-        studioSessions.Show(this, MainNavigation, SentenceStudioHost, conversations);
+        studioSessions.Show(this, WorkspaceContent, SentenceStudioHost, conversations);
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
@@ -119,27 +124,31 @@ public partial class MainWindow : Window
     {
         if (current == Section.Archive && section == Section.Chats)
             conversationArchive?.Close();
-        if (section != Section.Settings)
-            current = section;
-        ChatsTab.IsChecked = section == Section.Chats;
-        ArchiveTab.IsChecked = section == Section.Archive;
-        SettingsTab.IsChecked = section == Section.Settings;
+        current = section;
         ChatsPage.Visibility = current == Section.Chats ? Visibility.Visible : Visibility.Collapsed;
-        ConversationArchiveHost.Visibility = current == Section.Archive ? Visibility.Visible : Visibility.Collapsed;
+        ArchivePage.Visibility = current == Section.Archive ? Visibility.Visible : Visibility.Collapsed;
+        RefreshNavigation();
+    }
+
+    private void RefreshNavigation()
+    {
+        var studioOpen = studioSessions.IsOpen(this);
+        ChatsTab.IsChecked = !studioOpen && current == Section.Chats;
+        ArchiveTab.IsChecked = !studioOpen && current == Section.Archive;
+        SettingsTab.IsChecked = false;
     }
 
     private async void Navigate_Click(object sender, RoutedEventArgs args)
     {
         if (sender is not ToggleButton { Tag: string name } || !Enum.TryParse<Section>(name, out var section))
             return;
-        ShowSection(section);
         switch (section)
         {
             case Section.Chats:
-                ShowGallery();
+                ShowHome();
                 break;
             case Section.Archive:
-                await OpenConversationArchiveAsync();
+                await OpenArchiveAsync(studioSessions.IsOpen(this) ? ArchiveScope.Syntax : archiveScope);
                 break;
             case Section.Settings:
                 SettingsRequested?.Invoke();
@@ -147,18 +156,36 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task OpenConversationArchiveAsync()
+    private async void ArchiveScope_Click(object sender, RoutedEventArgs args)
     {
-        if (conversations.OpenArchive() is not { } store)
+        if (sender is ToggleButton { Tag: string name } && Enum.TryParse<ArchiveScope>(name, out var scope))
+            await OpenArchiveAsync(scope);
+    }
+
+    private async Task OpenArchiveAsync(ArchiveScope scope)
+    {
+        IReadingArchive? store = scope == ArchiveScope.Syntax ? studioSessions.Archive : conversations.OpenArchive();
+        if (store is null)
             return;
+        studioSessions.Hide(this);
+        ShowSection(Section.Archive);
+        ArchiveChats.IsChecked = scope == ArchiveScope.Chats;
+        ArchiveSyntax.IsChecked = scope == ArchiveScope.Syntax;
         if (conversationArchive is null)
         {
             conversationArchive = new SentenceStudioArchive();
-            conversationArchive.OpenRequested += entry => OpenChatAsync(Guid.Parse(entry.Path));
+            conversationArchive.OpenRequested += OpenArchiveEntryAsync;
             ConversationArchiveHost.Content = conversationArchive;
         }
+        else if (archiveScope != scope)
+            conversationArchive.Close();
+        archiveScope = scope;
         await conversationArchive.OpenAsync(store);
     }
+
+    private Task OpenArchiveEntryAsync(ArchiveEntry entry) => archiveScope == ArchiveScope.Syntax
+        ? ShowSentenceStudio().OpenSavedAnalysisAsync(entry)
+        : OpenChatAsync(Guid.Parse(entry.Path));
 
     private void Float_Click(object sender, RoutedEventArgs args) => FloatRequested?.Invoke();
     private void New_Click(object sender, RoutedEventArgs args) => StartNewChat();
@@ -322,7 +349,7 @@ public partial class MainWindow : Window
     private async void Conversations_Changed(object? sender, EventArgs args)
     {
         InvalidateConversationCards();
-        if (current == Section.Archive && conversationArchive is { } archive)
+        if (current == Section.Archive && archiveScope == ArchiveScope.Chats && conversationArchive is { } archive)
             await archive.RefreshAsync();
     }
 

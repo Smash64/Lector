@@ -45,7 +45,7 @@
     <s:String x:Key="Studio.ArchiveCategoryName">Category name</s:String>
     <s:String x:Key="Studio.ArchiveInvalidCategory">Enter a category name that is available.</s:String>
     <s:String x:Key="Studio.ArchiveWriteFailed">Could not save the archive changes. Try again.</s:String>
-    <s:String x:Key="Studio.ArchiveSelectAll">Select all results</s:String>
+    <s:String x:Key="Studio.ArchiveSelectAll">Select all</s:String>
     <s:String x:Key="Studio.ArchiveDeleteEntries">Delete selected</s:String>
     <s:String x:Key="Studio.ArchiveDeleteCount">Delete selected ({0})</s:String>
     <s:String x:Key="Studio.ArchiveDeleteEntryConfirm">Permanently delete the {0} selected records?</s:String>

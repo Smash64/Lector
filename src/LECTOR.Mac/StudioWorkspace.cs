@@ -30,7 +30,6 @@ internal sealed class StudioWorkspace : UserControl
     private readonly TextBlock focusCaption = DesktopUi.Text(null, 12);
     private readonly TextBlock zoomLabel = DesktopUi.Text("100%", 11);
     private readonly ContentControl presentation = new();
-    private readonly ContentControl archiveHost = new();
     private readonly Border originalPane;
     private readonly Border analysisPane;
     private readonly ScrollViewer blocksScroll;
@@ -46,12 +45,10 @@ internal sealed class StudioWorkspace : UserControl
         Margin = new Thickness(12, 0, 12, 12)
     };
     private readonly GridSplitter divider;
-    private readonly Grid analysisView;
     private readonly Button analyze;
     private readonly Button stop;
     private readonly Button sourceButton;
     private readonly Button historyButton;
-    private readonly Button archiveButton;
     private readonly Button blocksButton;
     private readonly Button treeButton;
     private readonly Button previous;
@@ -65,12 +62,10 @@ internal sealed class StudioWorkspace : UserControl
     private readonly Dictionary<string, Control> nodeControls = new(StringComparer.Ordinal);
     private SentenceStudioState? state;
     private CancellationTokenSource? pending;
-    private ArchiveView? archive;
     private bool adjustingSelection;
     private bool full;
     private bool tree;
     private bool closed;
-    private bool sourceBeforeArchive;
     private bool stacked;
     private double zoom = 1;
     private double readingScale;
@@ -183,34 +178,19 @@ internal sealed class StudioWorkspace : UserControl
         stop = Button(TextKey("Studio.Stop"), () => pending?.Cancel());
         stop.IsVisible = false;
         sourceButton = Button(TextKey("Studio.Source"), ToggleSource);
-        historyButton = Button(TextKey("Studio.History"), () => Safe(ToggleHistory));
-        archiveButton = Button(TextKey("Studio.Archive"), () => Safe(ToggleArchive));
-        archiveButton.Content = IconLabel("archive", TextKey("Studio.Archive"));
-        var heading = IconLabel("syntax", TextKey("Studio.Open"));
-        heading.Margin = new Thickness(0, 0, 12, 3);
-        if (heading.Children.OfType<TextBlock>().FirstOrDefault() is { } headingText)
+        historyButton = StudioTool("history", "Studio.History", () => _ = Safe(ToggleHistory));
+        historyButton.Width = 26;
+        foreach (var action in new[] { analyze, stop, sourceButton })
         {
-            headingText.FontSize = 19;
-            headingText.FontWeight = FontWeight.SemiBold;
+            action.Height = 30;
+            action.VerticalAlignment = VerticalAlignment.Center;
+            action.MinHeight = 0;
+            action.Padding = new Thickness(8, 0);
+            action.Margin = new Thickness(2, 0, 0, 0);
         }
-        var back = StudioTool("back", "Studio.Close", Back);
-        back.Width = 34;
-        back.Height = 34;
-        back.Margin = new Thickness(0, 0, 9, 0);
-        var headerRow = new DockPanel();
-        DockPanel.SetDock(back, Dock.Left);
-        headerRow.Children.Add(back);
-        headerRow.Children.Add(Tools(heading, analyze, stop, sourceButton, historyButton, archiveButton));
-        var headerContent = new StackPanel { Children = { headerRow, editorPanel, status } };
         status.Margin = new Thickness(0, 5, 0, 0);
         status.StudioResource(TextBlock.ForegroundProperty, "Muted");
         status.IsVisible = false;
-        var header = new Border
-        {
-            Child = headerContent, Padding = new Thickness(15, 10), BorderThickness = new Thickness(0, 0, 0, 1)
-        };
-        header.StudioResource(Border.BackgroundProperty, "CardSurface");
-        header.StudioResource(Border.BorderBrushProperty, "Line");
 
         blocksButton = StudioTool("blocks", "Studio.Blocks", () => SetMode(false));
         treeButton = StudioTool("tree", "Studio.Tree", () => SetMode(true));
@@ -220,23 +200,16 @@ internal sealed class StudioWorkspace : UserControl
         focusButton = StudioTool("focus", "Studio.Focus", ToggleFocus);
         fullButton = StudioTool("expand", "Studio.FullStructure", ToggleFull);
         exportButton = StudioTool("download", "Studio.ExportImage", () => _ = Safe(Export));
-        var structureTools = Tools(Group(blocksButton, treeButton), Group(previous, next), toggleAll, focusButton, fullButton, exportButton);
-        structureTools.Margin = new Thickness(12, 9, 12, 5);
+        var structureTools = Tools(Group(blocksButton, treeButton), Group(previous, next), toggleAll, focusButton, fullButton,
+            exportButton, historyButton, analyze, stop, sourceButton);
+        structureTools.Margin = new Thickness(12, 3, 12, 3);
         focusCaption.StudioResource(TextBlock.ForegroundProperty, "Muted");
         focusCaption.Margin = new Thickness(16, 0, 16, 9);
         focusCaption.IsVisible = false;
-        analysisView = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), Margin = new Thickness(12, 8, 12, 0) };
-        Row(analysisView, 0, structureTools);
-        Row(analysisView, 1, focusCaption);
-        Row(analysisView, 2, panes);
-        archiveHost.IsVisible = false;
-        archiveHost.Margin = new Thickness(12, 8, 12, 12);
-        var body = new Grid();
-        body.Children.Add(analysisView);
-        body.Children.Add(archiveHost);
-        var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
-        Row(root, 0, header);
-        Row(root, 1, body);
+        var toolsAndDetails = new StackPanel { Children = { structureTools, editorPanel, status, focusCaption } };
+        var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Margin = new Thickness(12, 1, 12, 0) };
+        Row(root, 0, toolsAndDetails);
+        Row(root, 1, panes);
         historyPopup = new Popup
         {
             PlacementTarget = historyButton, Placement = PlacementMode.Bottom, VerticalOffset = 5,
@@ -287,8 +260,9 @@ internal sealed class StudioWorkspace : UserControl
         var button = DesktopUi.IconButton(icon, TextKey(key), action);
         button.Width = 31;
         button.Height = 30;
+        button.VerticalAlignment = VerticalAlignment.Center;
         button.MinHeight = 0;
-        button.Margin = new Thickness(0, 0, 3, 4);
+        button.Margin = new Thickness(0, 0, 2, 0);
         button.Classes.Add("studio-tool");
         return button;
     }
@@ -319,21 +293,12 @@ internal sealed class StudioWorkspace : UserControl
         foreach (var button in tools)
         {
             button.Margin = new Thickness(0);
-            button.Height = 28;
             button.Width = tools[0] == button && tools.Length == 2 ? 35 : 31;
             row.Children.Add(button);
         }
-        var group = new Border { Child = row, Padding = new Thickness(2), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 7, 4) };
+        var group = new Border { Child = row, Padding = new Thickness(1), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 5, 0) };
         group.StudioResource(Border.BackgroundProperty, "ControlSurface");
         return group;
-    }
-
-    private static StackPanel IconLabel(string icon, string label)
-    {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        panel.Children.Add(DesktopUi.Icon(icon));
-        panel.Children.Add(DesktopUi.Text(label));
-        return panel;
     }
 
     private static Border Pane(Control content)
@@ -420,7 +385,7 @@ internal sealed class StudioWorkspace : UserControl
         analyze.IsEnabled = !IsBusy && !string.IsNullOrWhiteSpace(source) && source.Length <= SentenceAnalysisService.MaximumSourceLength;
         analyze.Content = TextKey(analysisSource == source ? "Studio.AnalyzeAgain" : "Studio.Analyze");
         stop.IsVisible = IsBusy;
-        historyButton.IsEnabled = archiveButton.IsEnabled = !IsBusy;
+        historyButton.IsEnabled = !IsBusy;
         sourceButton.IsEnabled = !IsBusy;
         editor.IsReadOnly = IsBusy;
         if (!IsBusy && source.Length > SentenceAnalysisService.MaximumSourceLength) SetStatus("Studio.SourceTooLong");
@@ -459,7 +424,6 @@ internal sealed class StudioWorkspace : UserControl
         var source = SentenceSourceCleaner.Prepare(editor.Text);
         if (source.Length > SentenceAnalysisService.MaximumSourceLength) { SetStatus("Studio.SourceTooLong"); return; }
         editor.Text = source;
-        CloseArchive();
         historyPopup.IsOpen = false;
         editorPanel.IsVisible = false;
         using var request = new CancellationTokenSource();
@@ -518,17 +482,8 @@ internal sealed class StudioWorkspace : UserControl
         previewContent.Content = new ScrollViewer { Content = body, MaxHeight = 152 };
     }
 
-    private void Back()
-    {
-        if (CloseArchive()) return;
-        if (historyPopup.IsOpen) { historyPopup.IsOpen = false; return; }
-        if (full) { ToggleFull(); return; }
-        CloseRequested?.Invoke();
-    }
-
     private void ToggleSource()
     {
-        CloseArchive();
         editorPanel.IsVisible = !editorPanel.IsVisible;
         if (editorPanel.IsVisible) editor.Focus();
     }
@@ -537,7 +492,6 @@ internal sealed class StudioWorkspace : UserControl
     {
         if (historyPopup.IsOpen) { historyPopup.IsOpen = false; return; }
         if (IsBusy) return;
-        CloseArchive();
         historyEntries.Children.Clear();
         historyEntries.Children.Add(DesktopUi.Text(TextKey("Studio.HistoryLoading"), 12));
         historyPopup.IsOpen = true;
@@ -562,7 +516,6 @@ internal sealed class StudioWorkspace : UserControl
             {
                 var saved = await workspace.Studio.ReadAsync(entry);
                 historyPopup.IsOpen = false;
-                CloseArchive();
                 ShowAnalysis(saved);
             }));
             open.Content = Column(DesktopUi.Text(entry.Preview, 14, true), DesktopUi.Text(entry.UpdatedAt.ToString("g", Culture), 11));
@@ -592,37 +545,6 @@ internal sealed class StudioWorkspace : UserControl
         panel.StudioResource(Border.BackgroundProperty, "CardSurface");
         panel.StudioResource(Border.BorderBrushProperty, "Line");
         return panel;
-    }
-
-    private async Task ToggleArchive()
-    {
-        if (CloseArchive() || IsBusy) return;
-        historyPopup.IsOpen = false;
-        if (full) ToggleFull();
-        sourceBeforeArchive = editorPanel.IsVisible;
-        editorPanel.IsVisible = false;
-        if (archive is null)
-        {
-            archive = new ArchiveView(TextKey("Studio.Archive"), workspace.Studio, async entry =>
-            {
-                var saved = await workspace.Studio.ReadAsync(entry);
-                CloseArchive();
-                ShowAnalysis(saved);
-            });
-            archiveHost.Content = archive;
-        }
-        archiveHost.IsVisible = true;
-        analysisView.IsVisible = false;
-        await archive.ReloadAsync();
-    }
-
-    private bool CloseArchive()
-    {
-        if (!archiveHost.IsVisible) return false;
-        archiveHost.IsVisible = false;
-        analysisView.IsVisible = true;
-        editorPanel.IsVisible = sourceBeforeArchive;
-        return true;
     }
 
     private void LayoutPanes(double width)
@@ -664,7 +586,6 @@ internal sealed class StudioWorkspace : UserControl
         if (args.Key == Key.Escape)
         {
             if (historyPopup.IsOpen) historyPopup.IsOpen = false;
-            else if (CloseArchive()) { }
             else if (full) ToggleFull();
             else if (state?.Focus is not null) ToggleFocus();
             else CloseRequested?.Invoke();
@@ -745,6 +666,11 @@ internal sealed class StudioWorkspace : UserControl
         ApplyPaneLayout();
         UpdateActions();
         StructureFullScreenChanged?.Invoke(full);
+    }
+
+    internal void ExitFullScreen()
+    {
+        if (full) ToggleFull();
     }
 
     private void SetMode(bool value)
@@ -836,9 +762,9 @@ internal sealed class StudioWorkspace : UserControl
             {
                 if (node.IsJunction)
                 {
-                    var dot = new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(5),
-                        HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(10, 4, 0, 8) };
-                    dot.StudioResource(Border.BackgroundProperty, "Accent");
+                    var dot = CreateJunctionPoint(node.Id, 10);
+                    dot.HorizontalAlignment = HorizontalAlignment.Left;
+                    dot.Margin = new Thickness(10, 4, 0, 8);
                     blocks.Children.Add(dot);
                     continue;
                 }
@@ -883,9 +809,7 @@ internal sealed class StudioWorkspace : UserControl
             Control item;
             if (placed.Node.IsJunction)
             {
-                var dot = new Border { CornerRadius = new CornerRadius(6) };
-                dot.StudioResource(Border.BackgroundProperty, "Accent");
-                item = dot;
+                item = CreateJunctionPoint(placed.Node.Id, 12);
             }
             else item = nodeControls[placed.Node.Id];
             item.Width = placed.Bounds.Width;
@@ -900,6 +824,20 @@ internal sealed class StudioWorkspace : UserControl
             if (awaitingFirstFit) FitTreeCore(automatic: true);
             else graphScroll.Offset = graphOffset;
         }, DispatcherPriority.Background);
+    }
+
+    private Border CreateJunctionPoint(string id, double size)
+    {
+        var dot = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size / 2),
+            Cursor = new Cursor(StandardCursorType.Hand) };
+        dot.StudioResource(Border.BackgroundProperty, "Accent");
+        dot.PointerReleased += (_, args) =>
+        {
+            if (args.GetCurrentPoint(dot).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonReleased) return;
+            Change(value => value.ToggleBranch(id));
+            args.Handled = true;
+        };
+        return dot;
     }
 
     private Control CreateCard(SyntaxNode node, string excerpt, IReadOnlyList<SentenceCardMark> marks, int number, bool graph)
@@ -917,7 +855,7 @@ internal sealed class StudioWorkspace : UserControl
         if (number > 0)
         {
             var prefix = new Run(SentenceCardNumbers.Prefix(number));
-            prefix.StudioResource(TextElement.ForegroundProperty, "Accent");
+            prefix.StudioResource(TextElement.ForegroundProperty, "AccentInk");
             title.Inlines!.Add(prefix);
         }
         title.Inlines!.Add(new Run(label));
@@ -930,7 +868,7 @@ internal sealed class StudioWorkspace : UserControl
             if (marker)
             {
                 run.FontWeight = FontWeight.SemiBold;
-                run.StudioResource(TextElement.ForegroundProperty, "Accent");
+                run.StudioResource(TextElement.ForegroundProperty, "AccentInk");
             }
             body.Inlines!.Add(run);
         }
@@ -972,7 +910,7 @@ internal sealed class StudioWorkspace : UserControl
         };
         card.StudioResource(Border.BackgroundProperty, selected ? "AccentSoft" : graph ? "CardSurface" : "ControlSurface");
         if (graph) card.StudioResource(Border.BorderBrushProperty, selected || IsAdjacent(node.Id) ? "Accent" : "Line");
-        else card.BorderBrush = Rail(node.NodeType);
+        else card.StudioResource(Border.BorderBrushProperty, Rail(node.NodeType));
         var hover = node.Translation;
         if (string.IsNullOrWhiteSpace(hover) && !current.Analysis.OriginalText.AsSpan(node.StartOffset, node.Length).SequenceEqual(excerpt))
             hover = SentenceStructureExcerpts.FullText(current.Analysis.OriginalText, node);
@@ -1010,18 +948,13 @@ internal sealed class StudioWorkspace : UserControl
 
     private bool IsAdjacent(string id) => state?.SelectedNode is { } selected && (selected.ParentId == id || selected.ChildIds.Contains(id));
 
-    private IBrush Rail(SyntaxNodeType type)
+    private static string Rail(SyntaxNodeType type) => type switch
     {
-        var dark = ActualThemeVariant == ThemeVariant.Dark;
-        var color = type switch
-        {
-            SyntaxNodeType.Sentence or SyntaxNodeType.MainClause => dark ? "#7EABE7" : "#406BA1",
-            SyntaxNodeType.SubordinateClause => dark ? "#6CB392" : "#418569",
-            SyntaxNodeType.CoordinateClause => dark ? "#60BAB8" : "#2F7D80",
-            _ => dark ? "#899BAF" : "#687A90"
-        };
-        return new SolidColorBrush(Color.Parse(color));
-    }
+        SyntaxNodeType.Sentence or SyntaxNodeType.MainClause => "RailMain",
+        SyntaxNodeType.SubordinateClause => "RailSubordinate",
+        SyntaxNodeType.CoordinateClause => "RailCoordinate",
+        _ => "RailOther"
+    };
 
     private void ZoomBy(double increment)
     {
@@ -1172,14 +1105,22 @@ internal sealed class StudioWorkspace : UserControl
         string.Join(Environment.NewLine, new[] { node.Label, node.Summary, node.Translation, node.Explanation }
             .Where(value => !string.IsNullOrWhiteSpace(value)).Distinct()) : null);
 
-    private sealed class TreeLines(SentenceGraphLayoutResult layout, string? selected) : Control
+    private sealed class TreeLines : Control
     {
-        internal string? SelectedId { get; set; } = selected;
+        private static readonly StyledProperty<IBrush> LineInk =
+            AvaloniaProperty.Register<TreeLines, IBrush>(nameof(LineInk), Brushes.SlateGray);
+        private static readonly StyledProperty<IBrush> ActiveInk =
+            AvaloniaProperty.Register<TreeLines, IBrush>(nameof(ActiveInk), Brushes.SeaGreen);
+        private readonly List<(string From, string To, StreamGeometry Path)> paths = [];
+        internal string? SelectedId { get; set; }
 
-        public override void Render(DrawingContext context)
+        static TreeLines() => AffectsRender<TreeLines>(LineInk, ActiveInk);
+
+        public TreeLines(SentenceGraphLayoutResult layout, string? selected)
         {
-            var muted = this.FindResource("Muted") as IBrush ?? Brushes.SlateGray;
-            var accent = this.FindResource("Accent") as IBrush ?? Brushes.SeaGreen;
+            SelectedId = selected;
+            this.StudioResource(LineInk, "Muted");
+            this.StudioResource(ActiveInk, "Accent");
             foreach (var edge in layout.Edges)
             {
                 var path = new StreamGeometry();
@@ -1189,8 +1130,18 @@ internal sealed class StudioWorkspace : UserControl
                     segment.CubicBezierTo(edge.First, edge.Second, edge.End);
                     segment.EndFigure(false);
                 }
-                var highlighted = SelectedId is not null && (edge.From == SelectedId || edge.To == SelectedId);
-                context.DrawGeometry(null, new Pen(highlighted ? accent : muted, highlighted ? 2 : 1), path);
+                paths.Add((edge.From, edge.To, path));
+            }
+        }
+
+        public override void Render(DrawingContext context)
+        {
+            var normal = new Pen(GetValue(LineInk), 1);
+            var active = new Pen(GetValue(ActiveInk), 2);
+            foreach (var (from, to, path) in paths)
+            {
+                var highlighted = SelectedId is not null && (from == SelectedId || to == SelectedId);
+                context.DrawGeometry(null, highlighted ? active : normal, path);
             }
         }
     }

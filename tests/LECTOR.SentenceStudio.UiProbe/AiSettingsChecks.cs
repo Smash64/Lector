@@ -42,6 +42,40 @@ internal static partial class Probe
             try
             {
                 await Pump();
+                var refresh = ByLabel<Button>(settings, "刷新模型");
+                Require(refresh.IsEnabled, "Model refresh should allow retry.");
+                Click(refresh);
+                await Pump();
+                Require(refresh.IsEnabled && Descendants<TextBlock>(settings).Any(t => t.IsVisible &&
+                    t.Text == (string)settings.FindResource("Settings.ModelsReconnect")), "Missing reconnect guidance.");
+                var swatches = Descendants<System.Windows.Controls.Primitives.UniformGrid>(settings)
+                    .Single(grid => grid.Children.OfType<Button>().Any(button => Equals(button.Tag, "mist")));
+                Require(swatches.Columns == 6 && swatches.Children.Count == 12 &&
+                    swatches.Children.OfType<Button>().All(button => button.Height == 40 && button.ActualWidth > 0),
+                    "Verso themes should fit in two rows of six.");
+                var choices = swatches.Children.OfType<Button>().ToArray();
+                Require(string.Join(" ", choices.Select(b => b.Content)) == "淡紫 墨绿 灰调 旧韵 草木 浅粉 天青 日光 暖黄 冰灰 黑白 落霞",
+                    "Verso palette names or order changed.");
+                Click(choices[8]);
+                var mode = ByLabel<ComboBox>(settings, "主题");
+                mode.SelectedValue = "dark";
+                await Pump();
+                Require(Equals(settings.Background, settings.FindResource("Page")) &&
+                    Equals(settings.Foreground, settings.FindResource("Ink")) &&
+                    Equals(mode.Foreground, settings.FindResource("Ink")), "Settings did not follow dark mode.");
+                swatches.BringIntoView();
+                await Pump();
+                SaveThemePreview(settings, "settings-dark");
+                mode.SelectedValue = "light";
+                await Pump();
+                Require(choices[8].BorderThickness.Left == 2 && settings.Background.ToString() == "#FFFFF3C4",
+                    "Night mode changed the remembered daytime palette.");
+                mode.SelectedValue = "dark";
+                Click(choices[0]);
+                await Pump();
+                Require((string)mode.SelectedValue == "light" && settings.Background.ToString() == "#FFF6F3FC",
+                    "Choosing mist did not exit the night reader.");
+                SaveThemePreview(settings, "settings-light");
                 var picker = ByLabel<ComboBox>(settings, "默认 AI 服务");
                 Require(picker.Items.Count == 4 && (string)picker.SelectedValue == "ChatGpt",
                     "An existing ChatGPT setup did not default to ChatGPT.");

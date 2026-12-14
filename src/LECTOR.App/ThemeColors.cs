@@ -2,29 +2,33 @@ using System.Globalization;
 
 namespace Lector.App;
 
-internal sealed record ThemeColorPreset(string Id, string Background, string Foreground, string Accent,
-    string DarkBackground, string DarkForeground, string DarkAccent);
+internal sealed record ThemeColorPreset(string Id, string Background, string Foreground, string Accent, string? Paper = null)
+{
+    internal string Outline => ThemeColors.Mix(Background, Foreground, .20);
+}
 
 internal sealed record ThemeSwatch(string Background, string Foreground);
 
 internal static class ThemeColors
 {
-    internal const string DefaultId = "default";
+    internal const string DefaultId = "mist";
     internal const string CustomId = "custom";
 
+    // Verso MainWindow.Themes: daylight choices, in the original display order.
     internal static IReadOnlyList<ThemeColorPreset> Presets { get; } =
     [
-        new("default", "#FFFFFF", "#202A28", "#397D68", "#1C2421", "#EDF3EF", "#6BB397"),
-        new("gray", "#E2E2E2", "#292929", "#565656", "#242424", "#E5E5E5", "#B5B5B5"),
-        new("sepia", "#F2E9CF", "#5A4938", "#887044", "#282319", "#E6DDC7", "#C7AD75"),
-        new("grass", "#D8DFC1", "#29321D", "#586E3E", "#22291E", "#D7E1C6", "#A5BD86"),
-        new("pink", "#F1D2D7", "#56261D", "#955868", "#2E2228", "#E9D0D5", "#D69AA9"),
-        new("sky", "#D0E0F6", "#293247", "#496D98", "#202838", "#D1DEF3", "#9BBFEA"),
-        new("daylight", "#FFF8E5", "#58747D", "#487985", "#242720", "#E5E7D0", "#A2C1BD"),
-        new("warm", "#FFF3C4", "#45403A", "#8E702B", "#2F281B", "#EEE1B6", "#D9BB70"),
-        new("arctic", "#EDF0F6", "#343A46", "#626F88", "#242936", "#E0E5EF", "#ADBBD6"),
-        new("contrast", "#FFFFFF", "#000000", "#181818", "#080808", "#FAFAFA", "#FFFFFF"),
-        new("sunset", "#FFF7F0", "#4D382B", "#8C6048", "#2E241F", "#F0DFD2", "#D3AA8D")
+        new("mist", "#F6F3FC", "#29233A", "#6848A0", "#FFFEFC"),
+        new("green", "#F5F6F2", "#202A28", "#397D68", "#FFFFFF"),
+        new("gray", "#E2E2E2", "#292929", "#565656"),
+        new("sepia", "#F2E9CF", "#5A4938", "#887044"),
+        new("grass", "#D8DFC1", "#29321D", "#586E3E"),
+        new("pink", "#F1D2D7", "#56261D", "#955868"),
+        new("sky", "#D0E0F6", "#293247", "#496D98"),
+        new("daylight", "#FFF8E5", "#354B52", "#487985"),
+        new("warm", "#FFF3C4", "#45403A", "#8E702B"),
+        new("arctic", "#EDF0F6", "#343A46", "#626F88"),
+        new("contrast", "#FFFFFF", "#000000", "#181818", "#FFFFFF"),
+        new("sunset", "#FFF7F0", "#4D382B", "#8C6048")
     ];
 
     internal static string NormalizeId(string? id) =>
@@ -39,55 +43,85 @@ internal static class ThemeColors
         return "#" + text.ToUpperInvariant();
     }
 
-    internal static ThemeSwatch Preview(string? id, bool dark, string? background = null, string? foreground = null)
+    // The night reader is a single palette, independent of the saved daytime
+    // choice. Both platforms load Dark.xaml and Light.xaml for night and mist.
+    internal static ThemeSwatch CustomInput(string? background, string? foreground) =>
+        new(NormalizeHex(background) ?? "#F2E9CF", NormalizeHex(foreground) ?? "#5A4938");
+
+    internal static ThemeSwatch CustomPreview(string? background, string? foreground)
     {
-        id = NormalizeId(id);
-        if (id == CustomId) return new(NormalizeHex(background) ?? "#F2E9CF", NormalizeHex(foreground) ?? "#5A4938");
-        var preset = Presets.First(preset => preset.Id == id);
-        return dark ? new(preset.DarkBackground, preset.DarkForeground) : new(preset.Background, preset.Foreground);
+        var (page, ink) = CustomInput(background, foreground);
+        if (Luminance(page) < .18) (page, ink) = (ink, page);
+        page = Readable(page, "#000000", "#FFFFFF", 11.8);
+        return new(page, Readable(ink, page, "#000000", 7));
     }
 
-    internal static IReadOnlyDictionary<string, string> Resolve(string? id, bool dark, string? background = null, string? foreground = null)
+    internal static IReadOnlyDictionary<string, string> ResolveDay(string? id, string? background, string? foreground)
     {
         id = NormalizeId(id);
-        if (id == DefaultId) return new Dictionary<string, string>();
-        var swatch = Preview(id, dark, background, foreground);
-        var page = swatch.Background;
-        var ink = swatch.Foreground;
-        var isDark = Luminance(page) < 0.2;
-        var surface = Mix(page, "#FFFFFF", isDark ? 0.045 : 0.34);
-        var preset = Presets.FirstOrDefault(preset => preset.Id == id);
-        var accent = preset is null ? ink : dark ? preset.DarkAccent : preset.Accent;
-        var danger = isDark ? "#FFB7AE" : "#9C3731";
+        var preset = Presets.FirstOrDefault(p => p.Id == id);
+        var (page, ink) = preset is null ? CustomPreview(background, foreground)
+            : new ThemeSwatch(preset.Background, preset.Foreground);
+        var accent = preset?.Accent ?? ink;
+        var paper = preset?.Paper ?? Mix(page, "#FFFFFF", .50);
+        var hover = Mix(paper, accent, .22);
+        var selection = Mix(paper, accent, .14);
+        var primaryInk = Luminance(accent) > .1791287847 ? "#000000" : "#FFFFFF";
+        var pressed = Mix(paper, accent, .25);
+        var limit = new[] { page, hover, pressed, selection }.MinBy(Luminance)!;
+        var warning = "#8B433E";
+        var dangerPressed = Mix(paper, warning, .14);
+        var side = id == "mist" ? "#FAF9FC" : Mix(paper, accent, .035);
+        var highlight = id == "contrast" ? "#E0E0E0" : "#BCE4D1";
+        string Rail(string hue) => id is "gray" or "contrast" ? accent : Readable(Mix(hue, accent, .32), limit, "#000000", 3.05);
+
         return new Dictionary<string, string>
         {
-            ["Page"] = page,
-            ["Ink"] = ink,
-            ["Muted"] = Mix(ink, page, 0.28),
-            ["Line"] = Mix(page, ink, 0.2),
-            ["Accent"] = accent,
-            ["AccentSoft"] = Mix(page, accent, isDark ? 0.21 : 0.12),
-            ["PrimaryInk"] = Luminance(accent) > 0.179 ? "#000000" : "#FFFFFF",
-            ["StudioSourceHighlight"] = Mix(page, accent, isDark ? 0.38 : 0.28),
-            ["StudioSourceHighlightInk"] = ink,
-            ["CardSurface"] = surface,
-            ["Sidebar"] = Mix(page, accent, 0.055),
-            ["ControlSurface"] = Mix(page, "#FFFFFF", isDark ? 0.065 : 0.18),
-            ["ActionPressed"] = Mix(page, accent, isDark ? 0.33 : 0.23),
-            ["ActionDisabledInk"] = Mix(ink, page, 0.46),
-            ["PrimaryActionHover"] = Mix(accent, ink, 0.12),
-            ["PrimaryActionPressed"] = Mix(accent, ink, 0.24),
-            ["DangerInk"] = danger,
-            ["DangerLine"] = Mix(page, danger, 0.35),
-            ["DangerSoft"] = Mix(page, danger, 0.1),
-            ["DangerPressed"] = Mix(page, danger, 0.2),
-            ["ToolbarSurface"] = Mix(page, accent, 0.055),
-            ["ChatScrollThumb"] = Mix(page, ink, 0.48),
-            ["ChatScrollThumbActive"] = Mix(page, ink, 0.72)
+            ["Page"] = page, ["CardSurface"] = paper, ["ControlSurface"] = paper,
+            ["Sidebar"] = side, ["ToolbarSurface"] = Mix(paper, accent, .05),
+            ["Line"] = Mix(paper, ink, .19), ["Ink"] = ink,
+            ["Accent"] = accent, ["PrimaryInk"] = primaryInk,
+            ["AccentSoft"] = selection, ["HoverSurface"] = hover, ["ActionPressed"] = pressed,
+            // Small type also occurs on tinted cards in LECTOR. Keep the original
+            // fill and adjust only the ink if a role would lose contrast.
+            ["AccentInk"] = Readable(accent, limit, "#000000", 4.55),
+            ["Muted"] = Readable(Mix(ink, paper, .22), limit, "#000000", 4.55),
+            ["ActionDisabledInk"] = Readable(Mix(ink, page, .49), limit, "#000000", 3.0),
+            ["PrimaryActionHover"] = Mix(accent, primaryInk == "#FFFFFF" ? "#000000" : "#FFFFFF", .06),
+            ["PrimaryActionPressed"] = Mix(accent, primaryInk == "#FFFFFF" ? "#000000" : "#FFFFFF", .12),
+            ["StudioSourceHighlight"] = highlight,
+            ["StudioSourceHighlightInk"] = Readable(ink, highlight, "#000000", 4.55),
+            ["DangerInk"] = Readable(warning, Luminance(limit) < Luminance(dangerPressed) ? limit : dangerPressed, "#000000", 4.55),
+            ["DangerLine"] = Mix(paper, warning, .38), ["DangerSoft"] = Mix(paper, warning, .08),
+            ["DangerPressed"] = dangerPressed,
+            ["ChatScrollThumb"] = Readable(Mix(paper, ink, .42), page, "#000000", 3.05),
+            ["ChatScrollThumbActive"] = Mix(paper, ink, .69),
+            ["RailMain"] = Rail("#4C7294"), ["RailSubordinate"] = Rail("#357D65"),
+            ["RailCoordinate"] = Rail("#407A83"), ["RailOther"] = Rail("#707F8F")
         };
     }
 
-    private static string Mix(string first, string second, double amount)
+    private static string Readable(string color, string surface, string pole, double minimum)
+    {
+        var baseLight = Luminance(surface) + 0.05;
+        bool Passes(string value)
+        {
+            var light = Luminance(value) + 0.05;
+            return pole == "#FFFFFF" ? light >= baseLight * minimum : baseLight >= light * minimum;
+        }
+
+        if (Passes(color)) return color;
+        double low = 0, high = 1;
+        for (var step = 0; step < 9; step++)
+        {
+            var mid = (low + high) / 2;
+            if (Passes(Mix(color, pole, mid))) high = mid;
+            else low = mid;
+        }
+        return Mix(color, pole, high);
+    }
+
+    internal static string Mix(string first, string second, double amount)
     {
         var a = Channels(first);
         var b = Channels(second);

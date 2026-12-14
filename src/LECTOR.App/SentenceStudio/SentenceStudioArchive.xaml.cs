@@ -246,7 +246,7 @@ public partial class SentenceStudioArchive : UserControl
         ArchiveClassifySelectedButton.IsEnabled = selectingRecords && selectedCount > 0;
         ArchiveDeleteSelectedButton.IsEnabled = selectingRecords && selectedCount > 0 &&
             (archiveStore is not ConversationArchive chats || chats.CanDelete);
-        ArchiveDeleteSelectedButton.Content = selectedCount == 0
+        ArchiveDeleteSelectedButton.ToolTip = selectedCount == 0
             ? Localizer.Text("Studio.ArchiveDeleteEntries")
             : Localizer.Text("Studio.ArchiveDeleteCount", selectedCount);
     }

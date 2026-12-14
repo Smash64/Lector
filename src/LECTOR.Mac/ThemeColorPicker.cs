@@ -25,21 +25,27 @@ internal sealed class ThemeColorPicker : UserControl
         CustomBackground = ThemeColors.NormalizeHex(settings.CustomThemeBackground);
         CustomForeground = ThemeColors.NormalizeHex(settings.CustomThemeForeground);
         dark = settings.Theme == "dark";
-        var grid = new UniformGrid { Columns = 3, Margin = new Thickness(-6, 0, -6, 10) };
-        foreach (var id in ThemeColors.Presets.Select(preset => preset.Id).Append(ThemeColors.CustomId))
+        var grid = new UniformGrid { Columns = 6 };
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+        panel.Children.Add(grid);
+        foreach (var preset in ThemeColors.Presets)
         {
             var tile = new Button
             {
-                Content = "Aa", Height = 92, Margin = new Thickness(6), Padding = new Thickness(0),
-                FontSize = 26, FontWeight = FontWeight.SemiBold, Tag = id,
-                BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch
+                Height = 40, Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(1, 0, 1, 0),
+                Background = Brush(preset.Background), Foreground = Brush(preset.Foreground),
+                Tag = preset.Id, HorizontalAlignment = HorizontalAlignment.Stretch
             };
             tile.Classes.Add("theme-color");
-            tile.Click += async (_, _) => await Choose(id);
-            tiles.Add(id, tile);
+            tile.Click += async (_, _) => await Choose(preset.Id);
+            tiles.Add(preset.Id, tile);
             grid.Children.Add(tile);
         }
-        Content = grid;
+        var custom = new Button { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 0) };
+        custom.Click += async (_, _) => await Choose(ThemeColors.CustomId);
+        tiles.Add(ThemeColors.CustomId, custom);
+        panel.Children.Add(custom);
+        Content = panel;
         AttachedToVisualTree += (_, _) => Localizer.Changed += LanguageChanged;
         DetachedFromVisualTree += (_, _) => Localizer.Changed -= LanguageChanged;
         RefreshTiles();
@@ -57,7 +63,7 @@ internal sealed class ThemeColorPicker : UserControl
     {
         if (id == ThemeColors.CustomId)
         {
-            var initial = ThemeColors.Preview(id, dark, CustomBackground, CustomForeground);
+            var initial = ThemeColors.CustomInput(CustomBackground, CustomForeground);
             var chosen = await EditCustom(initial);
             if (chosen is null) return;
             CustomBackground = chosen.Background;
@@ -70,18 +76,20 @@ internal sealed class ThemeColorPicker : UserControl
 
     private void RefreshTiles()
     {
-        foreach (var (id, tile) in tiles)
+        foreach (var preset in ThemeColors.Presets)
         {
-            var colors = ThemeColors.Preview(id, dark, CustomBackground, CustomForeground);
-            tile.Background = Brush(colors.Background);
-            tile.Foreground = Brush(colors.Foreground);
-            tile.BorderBrush = Brush(colors.Foreground);
-            tile.BorderThickness = new Thickness(SelectedId == id ? 3 : 0);
-            var label = Localizer.Text("ThemeColors." + id);
-            ToolTip.SetTip(tile, label);
+            var tile = tiles[preset.Id];
+            var selected = !dark && SelectedId == preset.Id;
+            var label = Localizer.Text("ThemeColors." + preset.Id);
+            tile.Content = label;
+            tile.BorderBrush = Brush(selected ? preset.Accent : preset.Outline);
+            tile.BorderThickness = new Thickness(selected ? 2 : 1);
             AutomationProperties.SetName(tile, label);
-            AutomationProperties.SetItemStatus(tile, SelectedId == id ? Localizer.Text("Settings.Theme") : "");
+            AutomationProperties.SetItemStatus(tile, selected ? Localizer.Text("Settings.Theme") : "");
         }
+        var custom = tiles[ThemeColors.CustomId];
+        custom.Content = Localizer.Text("ThemeColors.custom");
+        custom.BorderThickness = new Thickness(!dark && SelectedId == ThemeColors.CustomId ? 2 : 1);
     }
 
     private async Task<ThemeSwatch?> EditCustom(ThemeSwatch initial)
@@ -144,8 +152,9 @@ internal sealed class ThemeColorPicker : UserControl
             apply.IsEnabled = page is not null && ink is not null;
             error.IsVisible = !apply.IsEnabled;
             if (page is null || ink is null) return;
-            preview.Background = Brush(page);
-            sample.Foreground = Brush(ink);
+            var previewColors = ThemeColors.CustomPreview(page, ink);
+            preview.Background = Brush(previewColors.Background);
+            sample.Foreground = Brush(previewColors.Foreground);
         }
     }
 

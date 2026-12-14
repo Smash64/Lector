@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
-using Avalonia.Styling;
 using CSharpMath.SkiaSharp;
 using Avalonia.Controls.Documents;
 using Avalonia.Automation;
@@ -116,7 +115,7 @@ internal static class TranscriptView
         }
     }
 
-    private static Image? RenderMath(string expression, double size)
+    private static Border? RenderMath(string expression, double size)
     {
         if (expression.Length is 0 or > 2048) return null;
         try
@@ -125,8 +124,7 @@ internal static class TranscriptView
             {
                 LaTeX = expression,
                 FontSize = (float)size * 2,
-                TextColor = Application.Current?.ActualThemeVariant == ThemeVariant.Dark ?
-                    SkiaSharp.SKColors.White : SkiaSharp.SKColors.Black
+                TextColor = SkiaSharp.SKColors.Black
             };
             var bounds = painter.Measure();
             if (painter.ErrorMessage is not null || bounds.Width <= 0 || bounds.Height <= 0 ||
@@ -135,8 +133,14 @@ internal static class TranscriptView
             using var pixels = painter.DrawAsStream();
             if (pixels is null) return null;
             var bitmap = new Bitmap(pixels);
-            var image = new Image { Source = bitmap, Width = bitmap.Size.Width / 2, Height = bitmap.Size.Height / 2 };
-            image.DetachedFromVisualTree += (_, _) => { image.Source = null; bitmap.Dispose(); };
+            // Keep glyph coverage separate from theme ink so an open formula can change color.
+            var image = new Border
+            {
+                OpacityMask = new ImageBrush(bitmap) { Stretch = Stretch.Fill },
+                Width = bitmap.Size.Width / 2, Height = bitmap.Size.Height / 2
+            };
+            image.Bind(Border.BackgroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Ink"));
+            image.DetachedFromVisualTree += (_, _) => { image.OpacityMask = null; bitmap.Dispose(); };
             Avalonia.Automation.AutomationProperties.SetName(image, expression);
             return image;
         }

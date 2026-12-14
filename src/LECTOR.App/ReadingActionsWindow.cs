@@ -12,6 +12,7 @@ internal sealed class ReadingActionsWindow : Window
 
     public ReadingActionsWindow(LectorSettings current, SettingsStore store)
     {
+        SetResourceReference(StyleProperty, typeof(Window));
         SetResourceReference(TitleProperty, "Chat.ReadingActionSettings");
         Width = 555;
         Height = 540;

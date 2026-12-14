@@ -32,7 +32,7 @@ public partial class SentenceStudioView : UserControl
     private sealed record SourceRun(Run Run, TextSpan Span);
     private sealed record BlockRow(string Id, string Label, SentenceCardBody Body, string Number, bool IsJunction,
         string? Summary, string? HoverText,
-        Brush Rail, Thickness Indent, Thickness Padding,
+        string Rail, Thickness Indent, Thickness Padding,
         string DisclosureGlyph, string DisclosureLabel, Visibility DisclosureVisibility)
     {
         public bool HasHoverText => HoverText is not null;
@@ -43,12 +43,11 @@ public partial class SentenceStudioView : UserControl
     private SentenceGraphView? graph;
     private readonly List<SourceRun> sourceRuns = [];
     private readonly Dictionary<Control, ScrollViewer> viewers = [];
-    private readonly Dictionary<(SyntaxNodeType Type, bool Dark), Brush> rails = [];
     private IReadOnlyDictionary<string, BlockRow> blocksById = new Dictionary<string, BlockRow>();
     private (string Source, string? Language, TextSpan? Focus)? originalProjection;
     private TextSpan? originalHighlight;
     private bool selectingOriginal;
-    private (IReadOnlyList<SyntaxNode> Nodes, string Source, string Locale, bool Dark, bool HighContrast)? blockProjection;
+    private (IReadOnlyList<SyntaxNode> Nodes, string Source, string Locale)? blockProjection;
     private IReadOnlyList<SyntaxNode> renderedNodes = [];
     private SentenceStudioState? state;
     private StudioMode mode;
@@ -170,13 +169,6 @@ public partial class SentenceStudioView : UserControl
         if (!enabled && state?.Selection != selectionBeforeFullScreen)
             HighlightOriginal(reveal: true);
         StructureFullScreenChanged?.Invoke(enabled);
-    }
-
-    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
-    {
-        base.OnPropertyChanged(e);
-        if (e.Property == ForegroundProperty && IsLoaded && state is not null)
-            RefreshPanels();
     }
 
     private void SetLayout(double width)
@@ -440,7 +432,7 @@ public partial class SentenceStudioView : UserControl
 
     private void RenderBlocks(SentenceStudioState current, IReadOnlyList<SyntaxNode> nodes)
     {
-        var projection = (nodes, current.Analysis.OriginalText, Localizer.Language, UsesDarkPalette(), SystemParameters.HighContrast);
+        var projection = (nodes, current.Analysis.OriginalText, Localizer.Language);
         if (blockProjection != projection)
         {
             blockProjection = projection;
@@ -979,28 +971,13 @@ public partial class SentenceStudioView : UserControl
         catch (ExternalException) { System.Media.SystemSounds.Beep.Play(); }
     }
 
-    private Brush Rail(SyntaxNodeType type)
+    private static string Rail(SyntaxNodeType type) => type switch
     {
-        if (SystemParameters.HighContrast)
-            return TryFindResource("Accent") as Brush ?? SystemColors.HighlightBrush;
-        var dark = UsesDarkPalette();
-        if (!rails.TryGetValue((type, dark), out var brush))
-        {
-            var color = type switch
-            {
-                SyntaxNodeType.Sentence or SyntaxNodeType.MainClause => dark ? Color.FromRgb(126, 171, 231) : Color.FromRgb(64, 107, 161),
-                SyntaxNodeType.SubordinateClause => dark ? Color.FromRgb(108, 179, 146) : Color.FromRgb(65, 133, 105),
-                SyntaxNodeType.CoordinateClause => dark ? Color.FromRgb(96, 186, 184) : Color.FromRgb(47, 125, 128),
-                _ => dark ? Color.FromRgb(137, 155, 175) : Color.FromRgb(104, 122, 144)
-            };
-            brush = new SolidColorBrush(color);
-            brush.Freeze();
-            rails[(type, dark)] = brush;
-        }
-        return brush;
-    }
-
-    private bool UsesDarkPalette() => Foreground is SolidColorBrush { Color.R: > 140 };
+        SyntaxNodeType.Sentence or SyntaxNodeType.MainClause => "RailMain",
+        SyntaxNodeType.SubordinateClause => "RailSubordinate",
+        SyntaxNodeType.CoordinateClause => "RailCoordinate",
+        _ => "RailOther"
+    };
 
     private string Slice(TextSpan span) => state?.Analysis.OriginalText.Substring(span.StartOffset, span.Length) ?? "";
     private static string Describe(SyntaxNode node) => string.IsNullOrWhiteSpace(node.Label)

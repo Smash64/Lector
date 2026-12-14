@@ -1,0 +1,99 @@
+name: Build installers
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lector-installers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Build Windows x64 setup
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:RUNNER_TEMP 'lector-win-x64'
+          $output = Join-Path $env:RUNNER_TEMP 'lector-installers'
+          $version = (dotnet msbuild src/LECTOR.App/LECTOR.App.csproj -getProperty:Version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
+            throw 'Could not read the Windows app version.'
+          }
+          ./scripts/publish-win-x64.ps1 -Optimize -DisableBuildServers -OutputDirectory $publish
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) {
+            $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          }
+          & $iscc "/DAppVersion=$version" "/DPublishDir=$publish" "/DOutputDir=$output" ./scripts/LECTOR.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-installer
+          path: ${{ runner.temp }}/lector-installers/LECTOR-Windows-x64-Setup.exe
+          if-no-files-found: error
+          compression-level: 0
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Build Apple silicon and Intel DMGs
+        shell: bash
+        run: |
+          export LECTOR_OUTPUT_DIR="$RUNNER_TEMP/lector-installers"
+          bash ./scripts/publish-macos.sh
+          mv "$LECTOR_OUTPUT_DIR"/LECTOR-*-osx-arm64.dmg "$LECTOR_OUTPUT_DIR/LECTOR-macOS-arm64.dmg"
+          mv "$LECTOR_OUTPUT_DIR"/LECTOR-*-osx-x64.dmg "$LECTOR_OUTPUT_DIR/LECTOR-macOS-x64.dmg"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: macos-installers
+          path: |
+            ${{ runner.temp }}/lector-installers/LECTOR-macOS-arm64.dmg
+            ${{ runner.temp }}/lector-installers/LECTOR-macOS-x64.dmg
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Publish latest GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo 'A newer commit has reached main.'
+            exit 0
+          fi
+          tag="build-$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          notes="$(printf 'Installers built from commit `%s`. See [CHANGELOG.md](https://github.com/%s/blob/%s/CHANGELOG.md).' \
+            "$GITHUB_SHA" "$GITHUB_REPOSITORY" "$GITHUB_SHA")"
+          gh release create "$tag" \
+            installers/LECTOR-Windows-x64-Setup.exe \
+            installers/LECTOR-macOS-arm64.dmg \
+            installers/LECTOR-macOS-x64.dmg \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "LECTOR · $tag" \
+            --notes "$notes"

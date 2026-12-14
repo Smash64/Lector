@@ -91,7 +91,11 @@ internal sealed class PreferencesWindow : Window
         AddField(panel, "Settings.TranslationLanguage", translation);
         AddField(panel, "Settings.Theme", theme);
         AddField(panel, "Settings.ThemeColors", themeColors);
-        themeColors.Changed += (_, _) => ApplyColors();
+        themeColors.Changed += (_, _) =>
+        {
+            if (Selected(theme) == "dark") theme.SelectedIndex = 0;
+            else ApplyColors();
+        };
         AddHeading("Settings.OfflineOcr");
         AddField(panel, "Settings.OcrLanguage", ocr);
         var ocrHelp = DesktopUi.Text(null);

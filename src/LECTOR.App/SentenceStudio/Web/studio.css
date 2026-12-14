@@ -215,7 +215,8 @@ button[aria-pressed="true"] {
   border-radius: 50%;
   background: var(--accent);
   margin: 4px 0 8px 10px;
-  pointer-events: none;
+  padding: 0;
+  cursor: pointer;
 }
 .graph-card.branch-junction { margin: 0; }
 .card-text { white-space: pre-wrap; font-size: 14px; line-height: 1.38; user-select: text; }

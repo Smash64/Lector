@@ -54,14 +54,14 @@ internal static partial class Probe
     {
         // Load the published controls without starting a tray icon or opening the user's data directory.
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.Resources.Source = new Uri("/LECTOR;component/Themes/Controls.xaml", UriKind.Relative);
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/LECTOR;component/Themes/Controls.xaml", UriKind.Relative) });
         var assembly = typeof(App).Assembly;
         var locales = assembly.GetType("Lector.App.Localizer", true)!;
         foreach (var path in new[] { "Localization/Chat", "Localization/SentenceStudio", "Localization/SentenceWorkspace" })
             locales.GetMethod("RegisterDictionaries", Static)!.Invoke(null, [path]);
         var language = locales.GetMethod("SetLanguage", Static)!;
         language.Invoke(null, ["zh-Hans"]);
-        var theme = assembly.GetType("Lector.App.ThemeManager", true)!.GetMethod("SetTheme", Static)!;
+        var theme = assembly.GetType("Lector.App.ThemeManager", true)!.GetMethod("SetTheme", Static, [typeof(string)])!;
         theme.Invoke(null, ["light"]);
         app.Resources.MergedDictionaries.Add((ResourceDictionary)locales.GetMethod("Load", Static)!.Invoke(null, ["ChatStyles"])!);
         app.Resources["ChatContentFontSize"] = 16.0;
@@ -92,6 +92,7 @@ internal static partial class Probe
             await VerifyOcrReview(window);
             await Pump();
             window.GetType().GetMethod("ShowHome", Hidden)!.Invoke(window, null);
+            await VerifyGalleryPalette(window);
             var entry = Named<Button>(window, "SentenceStudioButton");
             var studioLabel = Named<TextBlock>(window, "SentenceStudioLabel");
             var syntaxIcon = ((StackPanel)entry.Content).Children.OfType<System.Windows.Shapes.Path>().Single();
@@ -102,17 +103,21 @@ internal static partial class Probe
                 studioLabel.IsVisible && studioLabel.Text == "句法", "The workspace syntax entry should display an icon and its short label.");
             window.GetType().GetMethod("ShowChats", Hidden)!.Invoke(window, null);
             await Pump();
-            Require(!studioLabel.IsVisible && entry.ToolTip is string { Length: > 0 }, "The conversation syntax entry did not switch to its icon.");
+            Require(studioLabel.IsVisible && studioLabel.Text == "句法" && entry.MinWidth == 66,
+                "The conversation page did not keep the workspace syntax icon and label.");
             window.GetType().GetMethod("ShowHome", Hidden)!.Invoke(window, null);
             var mainSize = new Size(window.ActualWidth, window.ActualHeight);
             Click(entry);
             await Pump();
             var host = Named<ContentControl>(window, "SentenceStudioHost");
             var studio = (SentenceStudioWorkspace)host.Content;
+            var navigation = Named<DockPanel>(window, "MainNavigation");
+            var header = (FrameworkElement)navigation.Children[0];
             Require(window.WindowState == WindowState.Normal && window.WindowStyle == mainStyle &&
-                HasSize(window, mainSize) && HasSize(host, ((FrameworkElement)window.Content).RenderSize) &&
+                HasSize(window, mainSize) && header.IsVisible &&
+                HasSize(host, new Size(navigation.ActualWidth, navigation.ActualHeight - header.ActualHeight)) &&
                 Named<FrameworkElement>(window, "ChatGallery").IsVisible == false,
-                "The Studio changed the current window size or failed to fill its content area.");
+                "The Studio changed the window size or failed to fill the area below the shared navigation.");
             var view = Named<SentenceStudioView>(studio, "AnalysisView");
             var original = Named<RichTextBox>(view, "OriginalText");
             var blocks = Named<ListBox>(view, "BlocksList");
@@ -153,6 +158,7 @@ internal static partial class Probe
             Require(original.Selection.Text == "passais", "Selecting a structural block did not highlight passais.");
             Require(ReferenceEquals(original.Document, originalDocument) && HighlightedText(original) == "passais",
                 "The semantic block did not paint an exact, persistent highlight in the existing document.");
+            await VerifyThemes(window, floating, original);
             await VerifyOriginalDrag(view, original, shortSource);
             SelectBlock(blocks, "verb");
             Click(Named<Button>(view, "TreeTab"));
@@ -238,7 +244,7 @@ internal static partial class Probe
             SetAllBranches(view, expanded: true);
             SelectBlock(blocks, "verb");
             var expandedBlocks = BlockIds(blocks);
-            Click(Named<Button>(studio, "BackButton"));
+            EscapeStudio(studio);
             Require(!host.IsVisible && window.WindowState == WindowState.Normal && window.WindowStyle == mainStyle &&
                 Named<FrameworkElement>(window, "ChatGallery").IsVisible,
                 "Backing out did not restore the original workspace page and window state.");
@@ -280,9 +286,10 @@ internal static partial class Probe
                 (int)view.GetType().GetMethod("OffsetAt", Hidden)!.Invoke(view, [original.Selection.Start])! ==
                 shortSource.LastIndexOf("la", StringComparison.Ordinal),
                 "The numeric tree node did not highlight the exact repeated occurrence.");
-            Click(Named<Button>(studio, "BackButton"));
+            EscapeStudio(studio);
             floating.Show();
             await Pump();
+            SaveThemePreview(floating, "chat-dark");
             var floatingSize = new Size(floating.ActualWidth, floating.ActualHeight);
             var floatingSizeMode = floating.SizeToContent;
             var floatingEntry = Named<Button>(floating, "SentenceStudioButton");
@@ -295,7 +302,7 @@ internal static partial class Probe
                 HasSize(floating, floatingSize) && original.Selection.Text == "la",
                 "The floating title entry lost the shared analysis or resized the window.");
             await VerifyFullPane(studio, view, Named<ContentControl>(view, "GraphHost"));
-            Click(Named<Button>(studio, "BackButton"));
+            EscapeStudio(studio);
             Require(!floatingHost.IsVisible && floating.WindowState == WindowState.Normal && floating.SizeToContent == floatingSizeMode,
                 "Backing out did not restore the floating window.");
             window.WindowState = WindowState.Maximized;
@@ -306,7 +313,7 @@ internal static partial class Probe
             Require(window.WindowState == WindowState.Maximized && window.WindowStyle == mainStyle && HasSize(window, maximizedSize),
                 "Opening the Studio changed an already maximized workspace.");
             await VerifyFullPane(studio, view, Named<ContentControl>(view, "GraphHost"));
-            Click(Named<Button>(studio, "BackButton"));
+            EscapeStudio(studio);
             Require(window.WindowState == WindowState.Maximized, "Returning changed an already maximized workspace.");
             await VerifyHistory(manager, settingsStore, CreateSessions(), settingsPath, shortSource, fake);
             Click(entry);
@@ -315,8 +322,9 @@ internal static partial class Probe
             await VerifyBalancedCards(studio, view, blocks, original, fake);
             await VerifyOdoursOutline(studio, view, blocks, original, fake);
             await VerifyHtmlExport(view);
+            theme.Invoke(null, ["light"]);
             await VerifyJunctionNumbers(view, blocks, original);
-            await VerifyArchiveUi(studio, original);
+            await VerifyArchiveUi(window, studio, original);
             await VerifyMultipleRoots(studio, view, blocks, shortSource, fake);
             await VerifyArchiveStorage();
             await VerifyModernMenus(window, theme);

@@ -23,6 +23,7 @@ internal sealed partial class SettingsWindow : Window
         ChatGptAiProvider chatGpt, DeepSeekAiProvider deepSeek, AiKeyStore geminiKeys, Func<Task> connectionChanged,
         Func<string?>? translateShortcutWarning = null, DataDirectoryStore? dataLocation = null)
     {
+        SetResourceReference(StyleProperty, typeof(Window));
         SetResourceReference(TitleProperty, "Settings.Title");
         Width = 590;
         Height = 660;
@@ -53,7 +54,11 @@ internal sealed partial class SettingsWindow : Window
         colorLabel.SetResourceReference(TextBlock.TextProperty, "Settings.ThemeColors");
         panel.Children.Add(colorLabel);
         panel.Children.Add(themeColors);
-        themeColors.Changed += (_, _) => ApplyColors();
+        themeColors.Changed += (_, _) =>
+        {
+            if (ReadChoice(theme) == "dark") theme.SelectedValue = "light";
+            else ApplyColors();
+        };
 
         AddHeading("Settings.OfflineOcr");
         var ocrLanguage = AddChoice("Settings.OcrLanguage");
@@ -236,6 +241,16 @@ internal sealed partial class SettingsWindow : Window
         panel.Children.Add(actions);
         panel.Children.Add(feedback);
         var model = AddChoice("Settings.DefaultModel", panel);
+        var modelRow = new DockPanel { Margin = model.Margin };
+        panel.Children.Remove(model);
+        model.Margin = new Thickness(0);
+        var reload = AddAction(modelRow, "Settings.RefreshModels");
+        reload.SetResourceReference(AutomationProperties.NameProperty, "Settings.RefreshModels");
+        reload.Margin = new Thickness(8, 0, 0, 0);
+        reload.IsEnabled = false;
+        DockPanel.SetDock(reload, Dock.Right);
+        modelRow.Children.Add(model);
+        panel.Children.Add(modelRow);
         var effort = AddChoice("Settings.ReplyEffort", panel);
         var modelFeedback = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         modelFeedback.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
@@ -252,6 +267,7 @@ internal sealed partial class SettingsWindow : Window
         IReadOnlyList<AiModelInfo>? models = null;
         var modelId = current.ModelId;
         var reasoningEffort = current.ReasoningEffort;
+        reload.Click += async (_, _) => await RefreshModelsAsync(manual: true);
         RenderModelChoices();
         Localizer.Changed += OnLanguageChanged;
         Closed += (_, _) =>
@@ -300,7 +316,11 @@ internal sealed partial class SettingsWindow : Window
             if (initialized || closed || !IsLoaded || !panel.IsVisible) return;
             initialized = true;
             await RefreshAsync();
-            if (!closed) signIn.IsEnabled = true;
+            if (!closed)
+            {
+                signIn.IsEnabled = true;
+                reload.IsEnabled = modelRefresh is null && operation is null;
+            }
         }
         Loaded += async (_, _) => await InitializeAsync();
         panel.IsVisibleChanged += async (_, _) => await InitializeAsync();
@@ -356,20 +376,32 @@ internal sealed partial class SettingsWindow : Window
             ReportModels(null);
         }
 
-        async Task RefreshModelsAsync()
+        async Task RefreshModelsAsync(bool manual = false)
         {
+            if (closed || modelRefresh is not null) return;
+            reload.IsEnabled = false;
             using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             modelRefresh = request;
             request.CancelAfter(TimeSpan.FromSeconds(15));
             ReportModels("Settings.ModelsLoading");
             try
             {
+                if (manual && await provider.GetStatusAsync(request.Token) != AiConnectionStatus.Connected)
+                {
+                    if (!closed && ReferenceEquals(modelRefresh, request)) ReportModels("Settings.ModelsReconnect");
+                    return;
+                }
                 var available = await provider.GetModelsAsync(request.Token);
                 if (closed || !ReferenceEquals(modelRefresh, request)) return;
 
+                if (available.Count == 0)
+                {
+                    ReportModels("Settings.ModelsEmpty");
+                    return;
+                }
                 models = available;
                 RenderModelChoices();
-                ReportModels(available.Count == 0 ? "Settings.ModelsEmpty" : null);
+                ReportModels(manual ? "Settings.ModelsUpdated" : null);
             }
             catch (Exception error)
             {
@@ -401,7 +433,11 @@ internal sealed partial class SettingsWindow : Window
             }
             finally
             {
-                if (ReferenceEquals(modelRefresh, request)) modelRefresh = null;
+                if (ReferenceEquals(modelRefresh, request))
+                {
+                    modelRefresh = null;
+                    reload.IsEnabled = !closed && operation is null;
+                }
             }
         }
 
@@ -444,6 +480,7 @@ internal sealed partial class SettingsWindow : Window
             using var attempt = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
             operation = attempt;
             ResetModels();
+            reload.IsEnabled = false;
             signIn.IsEnabled = another.IsEnabled = disconnect.IsEnabled = accounts.IsEnabled = false;
             cancel.Visibility = signingIn ? Visibility.Visible : Visibility.Collapsed;
             if (signingIn) Report("Settings.SiwcAuthorizing");
@@ -480,6 +517,7 @@ internal sealed partial class SettingsWindow : Window
                     signIn.IsEnabled = another.IsEnabled = disconnect.IsEnabled = accounts.IsEnabled = true;
                 }
                 operation = null;
+                reload.IsEnabled = !closed && modelRefresh is null;
             }
         }
     }

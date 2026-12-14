@@ -30,7 +30,7 @@ public static partial class SentenceCardNumbers
             var run = new Run(part);
             if (marker)
             {
-                run.SetResourceReference(TextElement.ForegroundProperty, "Accent");
+                run.SetResourceReference(TextElement.ForegroundProperty, "AccentInk");
                 run.FontWeight = FontWeights.SemiBold;
             }
             target.Inlines.Add(run);

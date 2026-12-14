@@ -139,7 +139,7 @@ internal sealed class ArchiveView : UserControl
         addEntries.Classes.Add("accent");
         select = Button(TextKey("Studio.ArchiveSelect"), () => { selecting = true; adding = false; selected.Clear(); RenderEntries(); });
         classify = Button(TextKey("Studio.ArchiveClassify"), () => _ = Run(Classify));
-        delete = Button(TextKey("Studio.ArchiveDeleteEntries"), () => _ = Run(DeleteEntries));
+        delete = DesktopUi.IconButton("delete", TextKey("Studio.ArchiveDeleteEntries"), () => Run(DeleteEntries));
         delete.Classes.Add("danger");
         selectionActions = Tools(Button(TextKey("Studio.ArchiveCancel"), () => { EndSelection(); RenderEntries(); }),
             Button(TextKey("Studio.ArchiveSelectAll"), () => { selected.UnionWith(visible.Select(item => item.Path)); RenderEntries(); }), classify, delete);
@@ -310,7 +310,7 @@ internal sealed class ArchiveView : UserControl
     private void RefreshSelectionActions()
     {
         classify.IsEnabled = delete.IsEnabled = addSelected.IsEnabled = selected.Count > 0;
-        delete.Content = selected.Count == 0 ? TextKey("Studio.ArchiveDeleteEntries") : Localizer.Text("Studio.ArchiveDeleteCount", selected.Count);
+        ToolTip.SetTip(delete, selected.Count == 0 ? TextKey("Studio.ArchiveDeleteEntries") : Localizer.Text("Studio.ArchiveDeleteCount", selected.Count));
         addSelected.Content = selected.Count == 0 ? TextKey("Studio.ArchiveAddSelected") : Localizer.Text("Studio.ArchiveSelectionCount", selected.Count);
     }
 

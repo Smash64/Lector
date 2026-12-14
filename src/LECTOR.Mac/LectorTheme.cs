@@ -28,13 +28,29 @@ internal static class LectorTheme
         if (Application.Current is not { } app) return;
         app.RequestedThemeVariant = theme switch
         {
-            "dark" => ThemeVariant.Dark,
+            "dark" or "high-contrast" => ThemeVariant.Dark,
             "light" => ThemeVariant.Light,
             _ => ThemeVariant.Default
         };
-        var selected = theme == "dark" || (theme is not ("light" or "high-contrast") &&
+        var selected = theme is "dark" or "high-contrast" || (theme != "light" &&
             app.ActualThemeVariant == ThemeVariant.Dark) ? "Dark" : "Light";
 
+        var colors = selected == "Dark" || CurrentColor == ThemeColors.DefaultId
+            ? ReadBasePalette(selected)
+            : ThemeColors.ResolveDay(CurrentColor, CustomBackground, CustomForeground);
+        foreach (var (key, value) in colors)
+        {
+            var next = Color.Parse(value);
+            if (app.Resources.TryGetValue(key, out var old) && old is ISolidColorBrush brush && brush.Color == next)
+                continue;
+            app.Resources[key] = new SolidColorBrush(next);
+        }
+        ApplyAccessibility(app, theme);
+    }
+
+    private static IReadOnlyDictionary<string, string> ReadBasePalette(string selected)
+    {
+        var palette = new Dictionary<string, string>();
         using var stream = typeof(LectorTheme).Assembly.GetManifestResourceStream($"LECTOR.Themes.{selected}.xaml")!;
         XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
         foreach (var brush in XDocument.Load(stream).Root!.Elements().Where(element => element.Name.LocalName == "SolidColorBrush"))
@@ -42,15 +58,18 @@ internal static class LectorTheme
             var key = brush.Attribute(xaml + "Key")?.Value;
             var brushColor = brush.Attribute("Color")?.Value;
             if (key is null || brushColor is null || key.StartsWith('{') || brushColor.StartsWith('{')) continue;
-            app.Resources[key] = new SolidColorBrush(Color.Parse(brushColor));
+            palette[key] = brushColor;
         }
-        foreach (var (key, value) in ThemeColors.Resolve(CurrentColor, selected == "Dark", CustomBackground, CustomForeground))
-            app.Resources[key] = new SolidColorBrush(Color.Parse(value));
+        return palette;
+    }
+
+    private static void ApplyAccessibility(Application app, string? theme)
+    {
         if (theme == "high-contrast")
         {
-            foreach (var key in new[] { "Page", "CardSurface", "ControlSurface", "Sidebar", "ToolbarSurface", "DangerSoft" })
+            foreach (var key in new[] { "Page", "CardSurface", "ControlSurface", "Sidebar", "ToolbarSurface", "DangerSoft", "DangerPressed", "ActionPressed", "HoverSurface", "StudioSourceHighlightInk" })
                 app.Resources[key] = Brushes.Black;
-            foreach (var key in new[] { "Ink", "Muted", "Line", "DangerInk", "DangerLine", "StudioSourceHighlightInk" })
+            foreach (var key in new[] { "Ink", "AccentInk", "Muted", "Line", "DangerInk", "DangerLine", "RailMain", "RailSubordinate", "RailCoordinate", "RailOther", "ChatScrollThumb", "ChatScrollThumbActive" })
                 app.Resources[key] = Brushes.White;
             foreach (var key in new[] { "Accent", "PrimaryActionHover", "PrimaryActionPressed", "StudioSourceHighlight" })
                 app.Resources[key] = Brushes.Yellow;

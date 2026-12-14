@@ -31,7 +31,7 @@
     </Setter>
   </Style>
   <Style Selector="Button:pointerover /template/ Border#PART_ButtonBorder">
-    <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+    <Setter Property="Background" Value="{DynamicResource HoverSurface}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
   </Style>
   <Style Selector="Button:pressed /template/ Border#PART_ButtonBorder">
@@ -89,11 +89,11 @@
     <Setter Property="Background" Value="Transparent"/>
   </Style>
   <Style Selector="Button.home:pointerover">
-    <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
   </Style>
   <Style Selector="Button.nav-selected, Button.selected">
     <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
-    <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
   </Style>
   <Style Selector="Button.preview">
@@ -102,6 +102,10 @@
     <Setter Property="CornerRadius" Value="12"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Button.preview.selected /template/ Border#PART_ButtonBorder">
+    <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
   </Style>
   <Style Selector="Button.reading-action">
     <Setter Property="Padding" Value="9,4"/>
@@ -122,11 +126,12 @@
     <Setter Property="Background" Value="{DynamicResource CardSurface}"/>
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
-    <Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/>
+    <Setter Property="SelectionBrush" Value="{DynamicResource StudioSourceHighlight}"/>
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource StudioSourceHighlightInk}"/>
     <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
     <Setter Property="Padding" Value="7,4"/>
     <Setter Property="MinHeight" Value="30"/>
-    <Setter Property="CornerRadius" Value="4"/>
+    <Setter Property="CornerRadius" Value="7"/>
   </Style>
   <Style Selector="TextBox.composer">
     <Setter Property="BorderThickness" Value="0"/>
@@ -144,7 +149,7 @@
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
     <Setter Property="MinHeight" Value="28"/>
-    <Setter Property="CornerRadius" Value="4"/>
+    <Setter Property="CornerRadius" Value="7"/>
     <Setter Property="Padding" Value="8,2,26,2"/>
   </Style>
   <Style Selector="CheckBox">
@@ -187,11 +192,60 @@
     <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
   </Style>
-  <Style Selector="ListBox.archive-folders > ListBoxItem:pointerover, ListBox.archive-records > ListBoxItem:pointerover">
-    <Setter Property="Background" Value="{DynamicResource ControlSurface}"/>
+  <Style Selector="ListBox.archive-folders > ListBoxItem:pointerover:not(:selected), ListBox.archive-records > ListBoxItem:pointerover:not(:selected)">
+    <Setter Property="Background" Value="{DynamicResource HoverSurface}"/>
   </Style>
-  <Style Selector="ScrollBar">
-    <Setter Property="MinWidth" Value="5"/>
-    <Setter Property="MinHeight" Value="5"/>
+  <Style Selector="ToolTip">
+    <Setter Property="Background" Value="{DynamicResource CardSurface}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Padding" Value="11,7"/>
+  </Style>
+  <Style Selector="ScrollBar:vertical">
+    <Setter Property="Width" Value="14"/>
+    <Setter Property="MinWidth" Value="14"/>
+    <Setter Property="AllowAutoHide" Value="False"/>
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Track Orientation="Vertical" IsDirectionReversed="True"
+               Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+               Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}">
+          <Track.Resources>
+            <ControlTheme x:Key="LectorScrollPage" TargetType="RepeatButton">
+              <Setter Property="Focusable" Value="False"/>
+              <Setter Property="Template">
+                <ControlTemplate><Border Background="Transparent"/></ControlTemplate>
+              </Setter>
+            </ControlTheme>
+          </Track.Resources>
+          <Track.DecreaseButton>
+            <RepeatButton Name="PART_PageUpButton" Theme="{StaticResource LectorScrollPage}"/>
+          </Track.DecreaseButton>
+          <Track.Thumb>
+            <Thumb Classes="lector-scroll-thumb" MinHeight="24" Focusable="False">
+              <Thumb.Template>
+                <ControlTemplate>
+                  <Grid Background="Transparent">
+                    <Border Width="5" Margin="0,1" HorizontalAlignment="Center" CornerRadius="3"
+                            Background="{TemplateBinding Background}"/>
+                  </Grid>
+                </ControlTemplate>
+              </Thumb.Template>
+            </Thumb>
+          </Track.Thumb>
+          <Track.IncreaseButton>
+            <RepeatButton Name="PART_PageDownButton" Theme="{StaticResource LectorScrollPage}"/>
+          </Track.IncreaseButton>
+        </Track>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Thumb.lector-scroll-thumb">
+    <Setter Property="Background" Value="{DynamicResource ChatScrollThumb}"/>
+  </Style>
+  <Style Selector="Thumb.lector-scroll-thumb:pointerover, Thumb.lector-scroll-thumb:pressed">
+    <Setter Property="Background" Value="{DynamicResource ChatScrollThumbActive}"/>
   </Style>
 </Styles>

@@ -32,6 +32,9 @@ internal sealed class ReaderWindow : Window
     private readonly TrayIcon? tray;
     private StudioWorkspace? studio;
     private ArchiveView? conversationArchive;
+    private ArchiveView? syntaxArchive;
+    private bool archiveShowsSyntax;
+    private WindowState beforeStructureFullScreen;
     private bool initialized;
     private bool floating;
     private bool expanded;
@@ -41,7 +44,6 @@ internal sealed class ReaderWindow : Window
     private bool selectingChats;
     private string currentPage = "home";
     private string beforeStudio = "home";
-    private bool floatingBeforeStudio;
     private (string Text, string? App, string? Title)? lastSelection;
     private PixelPoint workspacePosition;
     private Size workspaceSize = new(1070, 745);
@@ -147,7 +149,6 @@ internal sealed class ReaderWindow : Window
 
     private void BuildNavigation()
     {
-        if (currentPage == "studio") { navigation.IsVisible = false; return; }
         navigation.IsVisible = true;
         var bar = new DockPanel { LastChildFill = true };
         var home = Button("Lector", ShowHome);
@@ -162,11 +163,12 @@ internal sealed class ReaderWindow : Window
         bar.Children.Add(home);
         var syntax = IconButton("syntax", TextKey("Studio.Open"), () => _ = OpenStudio());
         syntax.Classes.Add("toolbar");
-        if (!floating && currentPage == "home")
+        if (!floating)
         {
             syntax.Content = IconLabel("syntax", TextKey("Studio.Open"));
             syntax.Width = double.NaN;
         }
+        if (currentPage == "studio") syntax.Classes.Add("nav-selected");
         syntax.Margin = new Thickness(0, 0, 4, 0);
         DockPanel.SetDock(syntax, Dock.Left);
         bar.Children.Add(syntax);
@@ -207,7 +209,7 @@ internal sealed class ReaderWindow : Window
         if (!floating)
         {
             AddTab("chats", TextKey("Main.Chats"), "home", ShowHome);
-            AddTab("archive", TextKey("Main.ChatArchive"), "archive", () => _ = OpenChatArchive());
+            AddTab("archive", TextKey("Main.ChatArchive"), "archive", () => _ = OpenArchive(currentPage == "studio" || archiveShowsSyntax));
             AddTab("settings", TextKey("Main.Settings"), "settings", () => _ = OpenSettings());
         }
         bar.Children.Add(tabs);
@@ -233,7 +235,7 @@ internal sealed class ReaderWindow : Window
 
     private void ShowHome()
     {
-        if (currentPage == "studio") { LeaveStudio(); return; }
+        studio?.ExitFullScreen();
         if (floating) ToggleFloating();
         currentPage = "home";
         selectingChats = false;
@@ -276,6 +278,7 @@ internal sealed class ReaderWindow : Window
         {
             var grid = new Grid { Width = 260, Height = workspace.Settings.CompactConversationCards ? 54 : 130, Margin = new Thickness(0,0,12,12) };
             var title = DesktopUi.Text(row.Title,16,true);
+            Resource(title, TextBlock.ForegroundProperty, "Ink");
             title.TextWrapping = TextWrapping.NoWrap;
             title.TextTrimming = TextTrimming.CharacterEllipsis;
             var text = Column(title);
@@ -373,6 +376,7 @@ internal sealed class ReaderWindow : Window
 
     private void ShowChat()
     {
+        studio?.ExitFullScreen();
         currentPage="chat";
         page.Content=surface;
         surface.Margin=floating ? new Thickness(10,0,10,10) : new Thickness(24,17,24,13);
@@ -425,7 +429,8 @@ internal sealed class ReaderWindow : Window
 
     private void KeyPressed(object? sender,KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && currentPage == "archive" && conversationArchive?.TryEscape() == true)
+        if (e.Key == Key.Escape && currentPage == "archive" &&
+            (archiveShowsSyntax ? syntaxArchive : conversationArchive)?.TryEscape() == true)
         {
             e.Handled = true;
             return;
@@ -533,19 +538,11 @@ internal sealed class ReaderWindow : Window
     private Task OpenStudio() => Safe(() =>
     {
         if (currentPage=="studio") return Task.CompletedTask;
-        beforeStudio=currentPage;
-        floatingBeforeStudio=floating;
         studio ??= CreateStudio();
+        if (floating) ToggleFloating();
+        beforeStudio=currentPage;
         studio.RefreshFont();
         currentPage="studio";
-        if (floating)
-        {
-            SizeToContent=SizeToContent.Manual;
-            floatingPosition=Position;
-            floatingWidth=Width;
-            Width=Math.Max(680,Width);
-            Height=Math.Max(530,Height);
-        }
         page.Content=studio;
         BuildNavigation();
         return Task.CompletedTask;
@@ -555,24 +552,22 @@ internal sealed class ReaderWindow : Window
     {
         var view=new StudioWorkspace(workspace,surface.SelectedDraftText()??Chat.DraftText);
         view.CloseRequested+=LeaveStudio;
-        view.StructureFullScreenChanged+=full=>WindowState=full?WindowState.FullScreen:WindowState.Normal;
+        view.StructureFullScreenChanged+=full=>
+        {
+            if (full) beforeStructureFullScreen = WindowState;
+            WindowState = full ? WindowState.FullScreen : beforeStructureFullScreen;
+            navigation.IsVisible = !full;
+        };
         return view;
     }
 
     private void LeaveStudio()
     {
         if (currentPage!="studio") return;
-        WindowState=WindowState.Normal;
+        studio?.ExitFullScreen();
         currentPage=beforeStudio;
-        if (floatingBeforeStudio)
-        {
-            Width=floatingWidth;
-            Height=expanded?expandedHeight:170;
-            SizeToContent=expanded?SizeToContent.Manual:SizeToContent.Height;
-            if (floatingPosition is {} pos) Position=pos;
-        }
         if (currentPage=="home") ShowHome();
-        else if (currentPage=="archive") _=OpenChatArchive();
+        else if (currentPage=="archive") _=OpenArchive(archiveShowsSyntax);
         else ShowChat();
         BuildNavigation();
     }
@@ -591,17 +586,43 @@ internal sealed class ReaderWindow : Window
         BuildNavigation();
     });
 
-    private Task OpenChatArchive() => Safe(async () =>
+    private Task OpenArchive(bool syntax) => Safe(async () =>
     {
-        if (Chat.OpenArchive() is not {} archive) return;
+        var chatStore = syntax ? null : Chat.OpenArchive();
+        if (!syntax && chatStore is null) return;
         if (floating) ToggleFloating();
+        studio?.ExitFullScreen();
         currentPage="archive";
-        var view=conversationArchive ??= new ArchiveView(TextKey("Main.ChatArchive"),archive,async entry=>
+        archiveShowsSyntax = syntax;
+        ArchiveView view;
+        if (syntax)
         {
-            if (Guid.TryParse(entry.Path,out var id)) { await Chat.SelectAsync(id); ShowChat(); }
-        },archive.SearchAsync);
-        view.Margin=new Thickness(24,17,24,13);
-        page.Content=view;
+            view = syntaxArchive ??= new ArchiveView(TextKey("Studio.Open"), workspace.Studio, async entry =>
+            {
+                var saved = await workspace.Studio.ReadAsync(entry);
+                await OpenStudio();
+                studio!.ShowAnalysis(saved);
+            });
+        }
+        else if (chatStore is not null)
+        {
+            view = conversationArchive ??= new ArchiveView(TextKey("Main.Chats"), chatStore, async entry =>
+            {
+                if (Guid.TryParse(entry.Path, out var id)) { await Chat.SelectAsync(id); ShowChat(); }
+            }, chatStore.SearchAsync);
+        }
+        else return;
+        if (view.Parent is DockPanel previous) previous.Children.Remove(view);
+        var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 0, 0, 9) };
+        foreach (var item in new[] { (Label: "Main.Chats", Syntax: false), (Label: "Studio.Open", Syntax: true) })
+        {
+            var tab = Button(TextKey(item.Label), () => _ = OpenArchive(item.Syntax));
+            tab.Classes.Add("toolbar");
+            if (syntax == item.Syntax) tab.Classes.Add("nav-selected");
+            tabs.Children.Add(tab);
+        }
+        DockPanel.SetDock(tabs, Dock.Top);
+        page.Content = new DockPanel { Margin = new Thickness(24, 17, 24, 13), Children = { tabs, view } };
         BuildNavigation();
         await view.ReloadAsync();
     });
