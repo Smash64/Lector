@@ -53,6 +53,8 @@ public sealed class SentenceAnalysisService
         relationship, e.g. "qu’ 作宾语，y -> chambres". Put translations and content summaries in the detail line.
         Return plain lines: @ followed by the source language tag, then each card row with its own detail line, then @end.
         Row = depth CODE|label in the reply language|verbatim source head. Start each sentence at depth 0.
+        A fronted clause before the main subject belongs under the matrix spine. Quote the matrix
+        subject and predicate as the root, and the opening phrase as its own child when complex.
         Order siblings as in the source. Codes: S sentence, M main, R subordinate, C coordinate, N noun group,
         V verb group, A apposition, I aside, D modifier, G grouped modifiers, P complement, X other. Keep the head short and distinctive.
         Begin with the group's actual opening words. Use … between exact fragments for interruptions or long leaves;
@@ -147,67 +149,158 @@ public sealed class SentenceAnalysisService
 
         ct.ThrowIfCancellationRequested();
         var sentences = SentenceBoundaries.Split(source);
-        if (sentences.Count <= 1)
-            return await AnalyzeOneAsync(source, responseLanguage, translationLanguage, modelId, reasoningEffort, ct, preview).ConfigureAwait(false);
-        if (sentences.Count > SentenceAnalysisValidator.MaximumItemsPerLayer)
-            throw new InvalidDataException("The passage exceeds the maximum number of syntax roots.");
 
-        var parts = new SentenceAnalysisResult[sentences.Count];
-        var options = new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = ct };
+        var plan = sentences.Count == 1 ? SentencePlan.Create(source) : null;
+        IReadOnlyList<TextSpan> ranges = plan?.Parts ?? (sentences.Count > 1 ? sentences : [new TextSpan(0, source.Length)]);
+        var parts = new SentenceAnalysisResult[ranges.Count];
+        if (ranges.Count > SentenceAnalysisValidator.MaximumItemsPerLayer)
+            throw new InvalidDataException("Too many sentence roots.");
+        int Depth(int i) => plan is { Coordinated: false } && i > 0 ? 1 : 0;
+        ReadingFeed? feed = null;
+        if (preview is not null && Session is not null)
+        {
+            var drafts = ranges.Select((span, i) => ReadingLine.Local(source, span, responseLanguage, Depth(i))).ToArray();
+            feed = new(preview, drafts, source, plan, responseLanguage);
+            feed.Set(0, drafts[0]);
+        }
+
+        // One status lookup per passage. Do not repeatedly start CLI probes for each branch.
+        var limit = IsLongSentence(source) || provider.UsesExtendedAnalysisDeadline || reasoningEffort is "medium" or "high" or "xhigh" or "max" ? longDeadlines : shortDeadlines;
+        using var check = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        check.CancelAfter(limit.FirstOutput);
         try
         {
-            await Parallel.ForEachAsync(Enumerable.Range(0, sentences.Count), options, async (index, token) =>
-            {
-                var span = sentences[index];
-                parts[index] = await AnalyzeOneAsync(source.Substring(span.StartOffset, span.Length), responseLanguage,
-                    translationLanguage, modelId, reasoningEffort, token, index == 0 ? preview : null).ConfigureAwait(false)
-                    ?? throw new DisconnectedException();
-            }).ConfigureAwait(false);
+            if (await provider.GetStatusAsync(check.Token).WaitAsync(limit.FirstOutput, ct).ConfigureAwait(false) != AiConnectionStatus.Connected)
+                return null;
         }
-        catch (DisconnectedException) { return null; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new TimeoutException(); }
+
+        var retained = Session?.Begin(source, provider.Name, responseLanguage, translationLanguage, modelId, reasoningEffort, parts.Length);
+        async ValueTask AnalyzePart(int index, CancellationToken token)
+        {
+            var span = ranges[index];
+            var text = source.Substring(span.StartOffset, span.Length);
+            void Report(ReadingLine[] lines) => feed?.Set(index, lines);
+            var part = retained?[index];
+            if (part is null)
+            {
+                var role = plan is null ? null : plan.Coordinated ? "coordinate" : index == 0 ? "matrix" : "elaboration";
+                part = await AnalyzeOneAsync(text, responseLanguage, translationLanguage, modelId, reasoningEffort,
+                    token, feed is null && index == 0 ? preview : null, role, plan is null ? null : source,
+                    span.StartOffset, Depth(index), feed is null ? null : Report).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                if (retained is not null && part.Result.Issues.Count == 0) retained[index] = part;
+            }
+            parts[index] = part;
+            if (feed is not null && ranges.Count > 1)
+                Report(ReadingLine.From(part.Result.Analysis).Select(line => line with
+                {
+                    Depth = line.Depth + Depth(index),
+                    Span = new TextSpan(line.Span.StartOffset + span.StartOffset, line.Span.Length)
+                }).ToArray());
+        }
+
+        if (ranges.Count == 1)
+            await AnalyzePart(0, ct).ConfigureAwait(false);
+        else if (plan is null)
+            await Parallel.ForEachAsync(Enumerable.Range(0, ranges.Count),
+                new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = ct }, AnalyzePart).ConfigureAwait(false);
+        else
+        {
+            // A timed-out/invalid branch must not cancel its healthy siblings. A credentials
+            // or quota error, on the other hand, should stop launching more requests.
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            budget.CancelAfter(longDeadlines.Total);
+            Exception? failure = null;
+            try
+            {
+                await Parallel.ForEachAsync(Enumerable.Range(0, ranges.Count),
+                    new ParallelOptions
+                    {
+                        MaxDegreeOfParallelism = provider.SupportsThreeSentenceSections ? 3 : 2,
+                        CancellationToken = budget.Token
+                    }, async (i, token) =>
+                    {
+                        try { await AnalyzePart(i, token).ConfigureAwait(false); }
+                        catch (Exception e) when (e is TimeoutException or InvalidDataException || Transient(e))
+                        {
+                            Interlocked.CompareExchange(ref failure, e, null);
+                        }
+                    }).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested && budget.IsCancellationRequested)
+            {
+                throw new TimeoutException();
+            }
+            if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+        }
         ct.ThrowIfCancellationRequested();
-        return SentenceForest.Combine(source, sentences, parts);
+        Session?.Clear();
+        return ranges.Count == 1 ? parts[0] : SentenceForest.Combine(source, ranges, parts, plan);
     }
 
-    private sealed class DisconnectedException : Exception;
+    public SentenceAnalysisSession? Session { get; init; }
+    public Func<Exception, bool>? IsTransient { get; init; }
 
-    private async Task<SentenceAnalysisResult?> AnalyzeOneAsync(string source, string? responseLanguage,
-        string? translationLanguage, string? modelId, string? reasoningEffort, CancellationToken ct, IProgress<SentenceSpinePreview>? preview)
+    private bool Transient(Exception error) => error is AiProviderException
+        { Failure: AiRequestFailure.Network or AiRequestFailure.Interrupted } || IsTransient?.Invoke(error) == true;
+
+    private async Task<SentenceAnalysisResult> AnalyzeOneAsync(string source, string? responseLanguage,
+        string? translationLanguage, string? modelId, string? reasoningEffort, CancellationToken ct, IProgress<SentenceSpinePreview>? preview,
+        string? role, string? context, int offset, int depth, Action<ReadingLine[]>? report)
     {
-        var analyzeInDepth = IsLongSentence(source);
+        var analyzeInDepth = role is not null || IsLongSentence(source);
         var extendedReasoning = reasoningEffort is "medium" or "high" or "xhigh" or "max";
         var deadlines = analyzeInDepth || extendedReasoning || provider.UsesExtendedAnalysisDeadline ? longDeadlines : shortDeadlines;
         ct.ThrowIfCancellationRequested();
         var started = Stopwatch.GetTimestamp();
-        var text = JsonSerializer.Serialize(new { source }, InputFormat);
+        var text = role is null ? JsonSerializer.Serialize(new { source }, InputFormat)
+            : JsonSerializer.Serialize(new { source, role, context }, InputFormat);
         var input = new AiRequest(analyzeInDepth ? LongTaskName : TaskName, text, Image: null, PreviewConfirmed: true)
         {
             ResponseLanguage = responseLanguage, TranslationLanguage = translationLanguage,
-            ModelId = modelId, ReasoningEffort = reasoningEffort,
+            ModelId = modelId, ReasoningEffort = reasoningEffort, SentenceSection = role is not null,
             SentenceQuotes = QuoteModeFor(source)
         };
-        var result = await ReadOutlineAsync(source, input, deadlines, preview, ct).ConfigureAwait(false);
-        if (result is not null && (result.Result.Issues.Contains("outline:unresolved-range", StringComparer.Ordinal) ||
-            (input.SentenceQuotes == SentenceQuoteMode.Endpoints && result.Result.Issues.Count > 0)))
+        for (var attempt = 0; ; attempt++)
         {
-            // Never commit a tree that lost a branch because an abbreviated quotation was ambiguous.
             var remaining = deadlines.Total - Stopwatch.GetElapsedTime(started);
             if (remaining <= TimeSpan.Zero) throw new TimeoutException();
-            result = await ReadOutlineAsync(source, input with
-                { SentenceQuotes = SentenceQuoteMode.Verbatim }, deadlines with { Total = remaining }, null, ct).ConfigureAwait(false);
-            if (result is not null && result.Result.Issues.Count > 0)
-                throw new InvalidDataException("The full quotations could not be verified.");
+            var live = report is null ? null : new SentenceOutlineReader.LiveRows(source, offset, depth,
+                input.SentenceQuotes != SentenceQuoteMode.Verbatim, report);
+            SentenceAnalysisResult result;
+            try
+            {
+                result = await ReadOutlineAsync(source, input, deadlines with { Total = remaining },
+                    attempt == 0 ? preview : null, live, ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (attempt == 0 && analyzeInDepth && !ct.IsCancellationRequested &&
+                (e is TimeoutException || Transient(e)) && deadlines.Total - Stopwatch.GetElapsedTime(started) > TimeSpan.FromSeconds(5))
+            {
+                await Task.Delay(250, ct).ConfigureAwait(false);
+                continue;
+            }
+            var validation = result.Result;
+            var issues = validation.Issues;
+            var invalid = validation.Analysis.Nodes.Count == 0 || issues.Contains("response:legacy") ||
+                issues.Contains("outline:no-structure");
+            var needsRepair = issues.Contains("outline:unresolved-range") ||
+                (input.SentenceQuotes == SentenceQuoteMode.Endpoints && issues.Count > 0) ||
+                (role is not null && (issues.Count > 0 || validation.Analysis.Nodes.Count(n => n.ParentId is null) != 1 ||
+                    validation.Analysis.Nodes.Any(n => n.IsJunction) || source.Length >= 200 && validation.Analysis.Nodes.Count < 2));
+            if (attempt == 0 && (needsRepair || invalid && analyzeInDepth && result.Raw.AsSpan().TrimStart().StartsWith("@")))
+            {
+                input = input with { SentenceQuotes = SentenceQuoteMode.Verbatim };
+                continue;
+            }
+            if (invalid || needsRepair || attempt > 0 && issues.Count > 0)
+                throw new InvalidDataException("The sentence outline could not be verified.");
+            return result with { Result = validation with { Analysis = SentenceAnalysisBalance.Prepare(validation.Analysis) } };
         }
-        if (result is null) return null;
-        var validation = result.Result;
-        if (validation.Analysis.Nodes.Count == 0 || validation.Issues.Contains("response:legacy", StringComparer.Ordinal) ||
-            validation.Issues.Contains("outline:no-structure", StringComparer.Ordinal))
-            throw new InvalidDataException("The sentence analysis did not return a complete structured response.");
-        return result with { Result = validation with { Analysis = SentenceAnalysisBalance.Prepare(validation.Analysis) } };
     }
 
-    private async Task<SentenceAnalysisResult?> ReadOutlineAsync(string source, AiRequest input, SentenceAnalysisDeadlines deadlines,
-        IProgress<SentenceSpinePreview>? preview, CancellationToken ct)
+    private async Task<SentenceAnalysisResult> ReadOutlineAsync(string source, AiRequest input, SentenceAnalysisDeadlines deadlines,
+        IProgress<SentenceSpinePreview>? preview, SentenceOutlineReader.LiveRows? live, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var started = Stopwatch.GetTimestamp();
@@ -221,12 +314,6 @@ public sealed class SentenceAnalysisService
         var previewReader = preview is null ? null : new SentenceOutlineReader.PreviewReader(source, preview);
         try
         {
-            var status = provider.GetStatusAsync(request.Token);
-            pending = status;
-            var statusDeadline = deadlines.FirstOutput < deadlines.Total ? deadlines.FirstOutput : deadlines.Total;
-            if (await status.WaitAsync(statusDeadline, ct).ConfigureAwait(false) != AiConnectionStatus.Connected)
-                return null;
-
             reader = provider.StreamResponseAsync(input, request.Token).GetAsyncEnumerator(request.Token);
             while (true)
             {
@@ -250,6 +337,7 @@ public sealed class SentenceAnalysisService
                     throw new InvalidDataException("The sentence analysis output exceeded its limit.");
                 response.Append(piece.Text);
                 previewReader?.Append(piece.Text);
+                live?.Append(piece.Text);
                 if (!string.IsNullOrWhiteSpace(piece.Text))
                 {
                     hasOutput = true;
@@ -263,7 +351,7 @@ public sealed class SentenceAnalysisService
                 throw new InvalidDataException("The sentence analysis output was empty.");
 
             var validation = LegacyAnalysisAdapter.Convert(source, raw, language: null, provider: provider.Name, model: actualModel,
-                compactQuotes: input.SentenceQuotes != SentenceQuoteMode.Verbatim);
+                compactQuotes: input.SentenceQuotes != SentenceQuoteMode.Verbatim, live: live);
             if (input.Task == LongTaskName)
             {
                 var nodes = validation.Analysis.Nodes.Select(node => node with { Label = FitLongLabel(node.Label) }).ToArray();

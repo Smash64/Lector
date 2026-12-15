@@ -8,7 +8,7 @@
     <ProjectReference Include="../../src/LECTOR.Core/LECTOR.Core.csproj" />
     <None Include="../Fixtures/SentenceStudio/*.json" Link="SentenceSamples/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../Fixtures/SentenceStudio/Proust-odeurs*.txt" Link="SentenceSamples/%(Filename)%(Extension)"
+    <None Include="../Fixtures/SentenceStudio/Proust-odeurs*.txt;../Fixtures/SentenceStudio/French-fronted.txt" Link="SentenceSamples/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />

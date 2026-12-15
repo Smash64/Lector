@@ -1,6 +1,9 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:s="clr-namespace:System;assembly=mscorlib">
+    <s:String x:Key="Studio.Quick">简易结构图</s:String>
+    <s:String x:Key="Studio.ValidationFailed">原文与分析结果未能准确对应，请重试。</s:String>
+    <s:String x:Key="Studio.RenderFailed">已收到分析结果，但结构图显示失败。</s:String>
     <s:String x:Key="Studio.History">历史</s:String>
     <s:String x:Key="Studio.HistoryLoading">正在读取历史…</s:String>
     <s:String x:Key="Studio.HistoryEmpty">暂无分析记录</s:String>
@@ -15,12 +18,12 @@
     <s:String x:Key="Studio.Stop">取消分析</s:String>
     <s:String x:Key="Studio.Source">编辑原文</s:String>
     <s:String x:Key="Studio.SourceHint">粘贴一句话或原文片段，分析将保留原有文字。</s:String>
-    <s:String x:Key="Studio.Analyzing">正在分析句子…</s:String>
+    <s:String x:Key="Studio.Analyzing">正在分析，可切换语义块和语法树预览…</s:String>
     <s:String x:Key="Studio.Connect">请在设置中连接 AI 服务，再分析这段原文。</s:String>
     <s:String x:Key="Studio.Failed">暂时无法分析这段原文，请重试。</s:String>
     <s:String x:Key="Studio.NoStructure">GPT 暂未返回可显示的句法结构。请重新分析。</s:String>
     <s:String x:Key="Studio.SourceTooLong">在线分析最多支持 12,000 个 UTF-16 代码单元。请选择较短的片段分析。</s:String>
-    <s:String x:Key="Studio.Timeout">GPT 暂未返回可用的新分析。可以重试，当前内容已保留。</s:String>
+    <s:String x:Key="Studio.Timeout">分析请求超时。请重试，已验证的分支可继续使用。</s:String>
     <s:String x:Key="Studio.Archive">档案</s:String>
     <s:String x:Key="Studio.ArchiveCategories">分类</s:String>
     <s:String x:Key="Studio.ArchiveAll">全部分析</s:String>

@@ -324,6 +324,7 @@ internal static partial class Probe
             await VerifyHtmlExport(view);
             theme.Invoke(null, ["light"]);
             await VerifyJunctionNumbers(view, blocks, original);
+            await VerifyFronted(studio, view, original, fake);
             await VerifyArchiveUi(window, studio, original);
             await VerifyMultipleRoots(studio, view, blocks, shortSource, fake);
             await VerifyArchiveStorage();
@@ -1430,14 +1431,29 @@ internal static partial class Probe
 
     private sealed class FakeProvider(string sample) : IAiProvider
     {
+        public bool SupportsThreeSentenceSections { get; init; } = true;
+        public int SectionDelayMs { get; init; }
         public int Requests;
         public ScriptedAnalysis? Response;
+        public string[]? Sections;
+        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<AiConnectionStatus> GetStatusAsync(CancellationToken ct) => Task.FromResult(AiConnectionStatus.Connected);
         public Task<IReadOnlyList<AiModelInfo>> GetModelsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<AiModelInfo>>([]);
         public Task SignInAsync(CancellationToken ct) => Task.CompletedTask;
         public Task SignOutAsync(CancellationToken ct) => Task.CompletedTask;
         public async IAsyncEnumerable<AiStreamEvent> StreamResponseAsync(AiRequest request, [EnumeratorCancellation] CancellationToken ct)
         {
+            if (Sections is { } fixture && request.SentenceSection)
+            {
+                using var section = JsonDocument.Parse(request.Text);
+                var part = section.RootElement.GetProperty("source").GetString()!;
+                var raw = fixture[part.StartsWith("En visant") ? 1 : part.StartsWith("d’une part") ? 2 : 3];
+                Interlocked.Increment(ref Requests);
+                await Resume.Task.WaitAsync(ct);
+                if (SectionDelayMs != 0) await Task.Delay(SectionDelayMs, ct);
+                yield return new AiStreamEvent(raw);
+                yield break;
+            }
             var response = Interlocked.Exchange(ref Response, null);
             Require(request.Task == (response?.TaskName ?? SentenceAnalysisService.TaskName) && request.History.Count == 0,
                 "Incorrect Studio request.");

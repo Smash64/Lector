@@ -49,6 +49,10 @@
             <WrapPanel x:Name="StructureTools">
                 <Border Background="{DynamicResource ControlSurface}" CornerRadius="8" Padding="1" Margin="0,0,6,0">
                     <StackPanel Orientation="Horizontal">
+                        <Button x:Name="QuickTab" Style="{StaticResource StudioViewMode}" Click="Quick_Click" Margin="0,0,2,0"
+                                ToolTip="{DynamicResource Studio.Quick}" AutomationProperties.Name="{DynamicResource Studio.Quick}">
+                            <Path Style="{StaticResource StudioModeGlyph}" Data="M2,2H20V5H2Z M4,7H6V10H10V12H6V18H10V20H4Z M12,9H22V13H12Z M12,17H22V21H12Z"/>
+                        </Button>
                         <Button x:Name="BlocksTab" Style="{StaticResource StudioViewMode}" Click="Blocks_Click" Tag="Selected"
                                 ToolTip="{DynamicResource Studio.Blocks}" AutomationProperties.Name="{DynamicResource Studio.Blocks}">
                             <Path Style="{StaticResource StudioModeGlyph}"
@@ -156,21 +160,70 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <Border x:Name="SpinePreviewPanel" Visibility="Collapsed" Background="{DynamicResource ControlSurface}"
-                            BorderBrush="{DynamicResource Accent}" BorderThickness="3,0,0,0" CornerRadius="6"
-                            Margin="0,0,0,6" Padding="10,7" AutomationProperties.LiveSetting="Polite"
-                            AutomationProperties.Name="{DynamicResource Studio.SpinePreview}">
-                        <ScrollViewer MaxHeight="152" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel>
-                                <TextBlock Text="{DynamicResource Studio.SpinePreview}" FontSize="12" Foreground="{DynamicResource Muted}"/>
-                                <TextBlock Text="{Binding Label}" FontSize="{DynamicResource StudioCaptionSize}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,3,0,0"/>
-                                <TextBlock Text="{Binding Head}" FontSize="{DynamicResource StudioBodySize}" TextWrapping="Wrap"/>
-                                <StackPanel x:Name="PreviewBranch" Margin="12,5,0,0">
-                                    <TextBlock Text="{Binding BranchLabel}" FontSize="{DynamicResource StudioCaptionSize}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{Binding BranchHead}" FontSize="{DynamicResource StudioBodySize}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </ScrollViewer>
+                    <Border x:Name="SpinePreviewPanel" Grid.Row="1" Visibility="Collapsed"
+                            AutomationProperties.Name="{DynamicResource Studio.Quick}">
+                        <ListBox x:Name="ReadingList" Background="Transparent" BorderThickness="0" Padding="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.PanningMode="VerticalOnly"
+                                 VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling"
+                                 SelectionChanged="Reading_SelectionChanged" PreviewMouseWheel="Reading_Scroll"
+                                 AutomationProperties.Name="{DynamicResource Studio.Quick}">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Tile" CornerRadius="6" Padding="6,5">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Tile" Property="Background" Value="{DynamicResource HoverSurface}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Tile" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="{Binding Indent}">
+                                        <TextBlock Text="{Binding Line.Guide}" FontFamily="Consolas" Foreground="{DynamicResource AccentInk}"
+                                                   FontSize="{DynamicResource StudioBodySize}" FontWeight="SemiBold" Margin="0,1,8,0"/>
+                                        <StackPanel>
+                                            <TextBlock x:Name="Role" Text="{Binding Line.Label}" Foreground="{DynamicResource AccentInk}"
+                                                       FontSize="{DynamicResource StudioCaptionSize}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <TextBlock x:Name="Phrase" Text="{Binding Line.Head}" FontSize="{DynamicResource StudioBodySize}"
+                                                       TextWrapping="Wrap" Margin="0,1,0,0"/>
+                                            <TextBlock x:Name="Meaning" Text="{Binding Line.Translation}" Foreground="{DynamicResource Muted}"
+                                                       FontSize="{DynamicResource StudioCaptionSize}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Line.Translation}" Value="{x:Null}">
+                                            <Setter TargetName="Meaning" Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Line.Translation}" Value="">
+                                            <Setter TargetName="Meaning" Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Line.Label}" Value="">
+                                            <Setter TargetName="Role" Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Line.Head}" Value="">
+                                            <Setter TargetName="Phrase" Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Line.Depth}" Value="0">
+                                            <Setter TargetName="Phrase" Property="FontWeight" Value="SemiBold"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                     </Border>
                     <ListBox x:Name="BlocksList" Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.PanningMode="VerticalOnly"

@@ -1,6 +1,9 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:s="clr-namespace:System;assembly=mscorlib">
+    <s:String x:Key="Studio.Quick">Plan simplifié</s:String>
+    <s:String x:Key="Studio.ValidationFailed">Impossible de vérifier la structure dans le texte. Réessayez.</s:String>
+    <s:String x:Key="Studio.RenderFailed">Analyse reçue, mais affichage du schéma impossible.</s:String>
     <s:String x:Key="Studio.History">Historique</s:String>
     <s:String x:Key="Studio.HistoryLoading">Chargement de l’historique…</s:String>
     <s:String x:Key="Studio.HistoryEmpty">Aucune analyse enregistrée</s:String>
@@ -15,12 +18,12 @@
     <s:String x:Key="Studio.Stop">Annuler l’analyse</s:String>
     <s:String x:Key="Studio.Source">Modifier le texte source</s:String>
     <s:String x:Key="Studio.SourceHint">Collez une phrase ou un passage. Le texte est analysé tel quel.</s:String>
-    <s:String x:Key="Studio.Analyzing">Analyse de la phrase…</s:String>
+    <s:String x:Key="Studio.Analyzing">Analyse en cours… Les blocs et l’arbre sont disponibles en aperçu.</s:String>
     <s:String x:Key="Studio.Connect">Connectez un service d’IA dans les paramètres pour analyser ce passage.</s:String>
     <s:String x:Key="Studio.Failed">Impossible d’analyser ce passage. Réessayez.</s:String>
     <s:String x:Key="Studio.NoStructure">GPT n’a fourni aucune structure syntaxique exploitable. Relancez l’analyse.</s:String>
     <s:String x:Key="Studio.SourceTooLong">L’analyse en ligne accepte jusqu’à 12 000 unités UTF-16. Sélectionnez un passage plus court.</s:String>
-    <s:String x:Key="Studio.Timeout">GPT n’a pas fourni de nouvelle analyse exploitable. Vous pouvez réessayer. Le contenu actuel est conservé.</s:String>
+    <s:String x:Key="Studio.Timeout">Délai dépassé. Réessayez pour réutiliser les sections vérifiées.</s:String>
     <s:String x:Key="Studio.Archive">Archives</s:String>
     <s:String x:Key="Studio.ArchiveCategories">Catégories</s:String>
     <s:String x:Key="Studio.ArchiveAll">Toutes les analyses</s:String>

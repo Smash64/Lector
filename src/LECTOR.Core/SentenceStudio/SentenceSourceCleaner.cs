@@ -36,6 +36,9 @@ public static partial class SentenceSourceCleaner
         foreach (var range in text.AsSpan().Split('\n'))
         {
             var line = text.AsSpan(range).Trim();
+            // Markdown's trailing backslash encodes a visual line break in copied prose.
+            if (range.End.Value < text.Length && line.Length > 1 && line[^1] == '\\' &&
+                line[^2] != '\\' && !line[..^1].Contains('\\')) line = line[..^1].TrimEnd();
             if (line.IsEmpty)
             {
                 paragraphBreak = true;

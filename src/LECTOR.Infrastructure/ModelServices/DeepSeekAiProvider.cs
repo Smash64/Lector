@@ -37,6 +37,7 @@ public sealed class DeepSeekAiProvider : IAiProvider, IDisposable
 
     public string Name => "DeepSeek";
     public bool UsesExtendedAnalysisDeadline => true;
+    public bool SupportsThreeSentenceSections => true;
     public AiKeyStore Keys { get; }
 
     public Task<AiConnectionStatus> GetStatusAsync(CancellationToken ct)

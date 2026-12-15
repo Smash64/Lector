@@ -12,6 +12,7 @@ internal sealed partial class SentenceOutlineReader
     private sealed record Row(string Id, SyntaxNodeType Type, string Label, Anchor[] Pieces, bool IsModifierGroup)
     {
         internal List<Row> Children { get; } = [];
+        internal Match? UniqueQuote { get; set; }
         internal string? Summary { get; private set; }
         internal string? Translation { get; private set; }
         internal bool IsJunction => Label.Length == 0 && Pieces.Length == 0 &&
@@ -100,46 +101,64 @@ internal sealed partial class SentenceOutlineReader
             issues.Add("outline:invalid-language");
             return true;
         }
-        var roots = new List<Row>();
-        var stack = new List<Row>();
-        var count = 0;
-        var complete = false;
-        compactQuotes &= !analysis.OriginalText.Contains(" ~ ", StringComparison.Ordinal);
+        var rows = new LineTree(compactQuotes && !analysis.OriginalText.Contains(" ~ ", StringComparison.Ordinal));
         while (lines.MoveNext())
         {
-            var line = lines.Current.Trim();
-            if (line.IsEmpty) continue;
-            if (line.SequenceEqual("@end") && !complete)
-            {
-                complete = true;
-                continue;
-            }
-            if (!complete && line.StartsWith(DetailsPrefix, StringComparison.Ordinal))
-            {
-                if (stack.Count > 0) stack[^1].SetDetails(line[DetailsPrefix.Length..]);
-                continue;
-            }
-            if (complete || count >= SentenceAnalysisValidator.MaximumItemsPerLayer ||
-                !TryReadRow(line, count + 1, stack.Count, out var depth, out var row, compactQuotes))
+            if (!rows.Accept(lines.Current.Trim()))
             {
                 issues.Add("outline:invalid-row");
                 return true;
             }
-            count++;
-            AddRow(roots, stack, depth, row);
         }
-        if (!complete || count == 0)
+        if (!rows.Complete)
         {
             issues.Add("outline:incomplete");
             return true;
         }
-        result = analysis with
-        {
-            Language = language.ToString(),
-            Metadata = analysis.Metadata with { Language = language.ToString() },
-            Nodes = Align(analysis.OriginalText, issues, roots, count)
-        };
+        result = rows.Build(analysis, language.ToString(), new SentenceOutlineReader(analysis.OriginalText, issues));
         return true;
+    }
+
+    // Exactly the same grammar for streamed responses and whole-payload imports.
+    private sealed class LineTree(bool compact)
+    {
+        private readonly List<Row> roots = [];
+        private readonly List<Row> stack = [];
+        private int count;
+        private bool ended;
+        internal bool Complete => ended && count > 0;
+        internal Row? Current => stack.LastOrDefault();
+        internal int Depth => stack.Count - 1;
+
+        internal bool Accept(ReadOnlySpan<char> line)
+        {
+            if (line.IsEmpty) return true;
+            if (ended) return false;
+            if (line.SequenceEqual("@end"))
+            {
+                ended = true;
+                return true;
+            }
+            if (line.StartsWith(DetailsPrefix, StringComparison.Ordinal))
+            {
+                Current?.SetDetails(line[DetailsPrefix.Length..]);
+                return true;
+            }
+            if (count >= SentenceAnalysisValidator.MaximumItemsPerLayer ||
+                !TryReadRow(line, count + 1, stack.Count, out var depth, out var row, compact))
+                return false;
+            count++;
+            AddRow(roots, stack, depth, row);
+            return true;
+        }
+
+        internal SentenceAnalysis Build(SentenceAnalysis analysis, string language, SentenceOutlineReader reader) =>
+            analysis with
+            {
+                Language = language,
+                Metadata = analysis.Metadata with { Language = language },
+                Nodes = reader.Align(roots, count)
+            };
     }
 
     private static bool IsLanguageTag(ReadOnlySpan<char> tag) =>
@@ -210,25 +229,36 @@ internal sealed partial class SentenceOutlineReader
 
     private static IReadOnlyList<SyntaxNode> Align(string source, HashSet<string> issues, List<Row> roots, int count)
     {
-        var reader = new SentenceOutlineReader(source, issues);
-        reader.AlignSiblings(roots, null, 0, reader.searchable.Length);
-        if (reader.nodes.Count == 1 && count > 1)
+        return new SentenceOutlineReader(source, issues).Align(roots, count);
+    }
+
+    private IReadOnlyList<SyntaxNode> Align(List<Row> roots, int count)
+    {
+        AlignSiblings(roots, null, 0, searchable.Length);
+        if (nodes.Count == 1 && count > 1)
             issues.Add("outline:no-structure");
-        if (reader.nodes.FirstOrDefault() is { IsJunction: true } junction &&
-            reader.nodes.Count(node => node.ParentId == junction.Id) < 2)
+        if (nodes.FirstOrDefault() is { IsJunction: true } junction &&
+            nodes.Count(node => node.ParentId == junction.Id) < 2)
             issues.Add("outline:no-structure");
-        return reader.nodes;
+        return nodes;
     }
 
     // Siblings are in reading order. Comparing the leftmost and rightmost possible alignments
     // resolves repeated phrases when their neighbors disambiguate them; otherwise they are not highlighted.
     private int AlignSiblings(List<Row> rows, string? parentId, int start, int end)
     {
+        // The stream checked every fragment in both directions over the entire
+        // source. An unambiguous quote stays unique inside any containing window.
+        // Ambiguous rows still use both neighbours and the normal context pass.
+        Match? Locate(Row row, int from, int to, bool reverse) =>
+            row.UniqueQuote is { } quote && quote.Start >= from && quote.End <= to
+                ? quote : Find(row.Pieces, from, to, reverse);
+
         var earliest = new Match?[rows.Count];
         var cursor = start;
         for (var i = 0; i < rows.Count; i++)
         {
-            earliest[i] = Find(rows[i].Pieces, cursor, end, reverse: false);
+            earliest[i] = Locate(rows[i], cursor, end, reverse: false);
             if (earliest[i] is { } found)
                 cursor = found.End;
         }
@@ -237,7 +267,7 @@ internal sealed partial class SentenceOutlineReader
         {
             if (earliest[i] is not { } first)
                 continue;
-            var latest = Find(rows[i].Pieces, start, cursor, reverse: true);
+            var latest = Locate(rows[i], start, cursor, reverse: true);
             if (latest is { } last)
                 cursor = last.Start;
             var fixedOpening = parentId is null && i == 0 && first.Start == start && rows[i].Pieces.Length == 1;
@@ -290,7 +320,12 @@ internal sealed partial class SentenceOutlineReader
             nodes.Add(node);
             var lastOffset = originalOffsets[match.Value.End];
             if (row.Children.Count > 0)
-                lastOffset = Math.Max(lastOffset, AlignSiblings(row.Children, row.Id, match.Value.Start, limit));
+            {
+                // A matrix head can follow a long fronted clause. Its children may start
+                // anywhere inside this root, including before its first quoted word.
+                var childStart = parentId is null && rows.Count == 1 ? start : match.Value.Start;
+                lastOffset = Math.Max(lastOffset, AlignSiblings(row.Children, row.Id, childStart, limit));
+            }
             if (parentId is null)
             {
                 if (i == 0) firstOffset = 0;

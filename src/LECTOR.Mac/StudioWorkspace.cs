@@ -37,7 +37,11 @@ internal sealed class StudioWorkspace : UserControl
     private readonly Border graphSurface = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly Grid graphLayout = new() { RowDefinitions = new RowDefinitions("Auto,*") };
     private readonly Border previewPanel;
-    private readonly ContentControl previewContent = new();
+    private readonly StackPanel readingBody = new();
+    private readonly Button quickButton;
+    private IReadOnlyList<ReadingLine>? draft;
+    private bool quick;
+    private readonly DispatcherTimer previewTimer = new() { Interval = TimeSpan.FromMilliseconds(160) };
     private readonly Grid panes = new()
     {
         ColumnDefinitions = new ColumnDefinitions("42*,8,58*"),
@@ -88,6 +92,15 @@ internal sealed class StudioWorkspace : UserControl
     internal StudioWorkspace(Workspace workspace, string? input)
     {
         this.workspace = workspace;
+        previewTimer.Tick += (_, _) =>
+        {
+            previewTimer.Stop();
+            if (!closed && !quick && draft is not null && state is { IsPreview: true } current)
+            {
+                state = current.WithPreview(draft);
+                Render(updateSource: false);
+            }
+        };
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
         this.StudioResource(BackgroundProperty, "Page");
@@ -159,7 +172,7 @@ internal sealed class StudioWorkspace : UserControl
         graphLayout.IsVisible = false;
         previewPanel = new Border
         {
-            Child = previewContent, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(3, 0, 0, 0),
+            Child = Scroll(readingBody), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(3, 0, 0, 0),
             Padding = new Thickness(10, 7), Margin = new Thickness(0, 0, 0, 6), IsVisible = false
         };
         previewPanel.StudioResource(Border.BackgroundProperty, "ControlSurface");
@@ -192,6 +205,16 @@ internal sealed class StudioWorkspace : UserControl
         status.StudioResource(TextBlock.ForegroundProperty, "Muted");
         status.IsVisible = false;
 
+        quickButton = StudioTool("blocks", "Studio.Quick", () =>
+        {
+            if (state?.Focus is not null) ToggleFocus();
+            previewTimer.Stop();
+            quick = true;
+            if (draft is not null) UpdateReading(draft);
+            Render(updateSource: false);
+        });
+        quickButton.Content = new TextBlock { Text = "☷", FontSize = 19 };
+        previewPanel.PointerWheelChanged += (_, _) => { quick = true; UpdateActions(); };
         blocksButton = StudioTool("blocks", "Studio.Blocks", () => SetMode(false));
         treeButton = StudioTool("tree", "Studio.Tree", () => SetMode(true));
         previous = StudioTool("chevron-left", "Studio.PreviousLevel", () => Change(value => value.MoveLevel(false)));
@@ -200,7 +223,7 @@ internal sealed class StudioWorkspace : UserControl
         focusButton = StudioTool("focus", "Studio.Focus", ToggleFocus);
         fullButton = StudioTool("expand", "Studio.FullStructure", ToggleFull);
         exportButton = StudioTool("download", "Studio.ExportImage", () => _ = Safe(Export));
-        var structureTools = Tools(Group(blocksButton, treeButton), Group(previous, next), toggleAll, focusButton, fullButton,
+        var structureTools = Tools(Group(quickButton, blocksButton, treeButton), Group(previous, next), toggleAll, focusButton, fullButton,
             exportButton, historyButton, analyze, stop, sourceButton);
         structureTools.Margin = new Thickness(12, 3, 12, 3);
         focusCaption.StudioResource(TextBlock.ForegroundProperty, "Muted");
@@ -316,6 +339,8 @@ internal sealed class StudioWorkspace : UserControl
         var nextScale = workspace.Settings.ChatFontSize / 14d;
         if (Math.Abs(nextScale - readingScale) < 0.001 && !firstLayout) return;
         readingScale = nextScale;
+        readingBody.Children.Clear();
+        if (draft is not null) UpdateReading(draft);
         editor.FontSize = workspace.Settings.ChatFontSize;
         original.FontSize = 18 * readingScale;
         original.LineHeight = original.FontSize * 1.54;
@@ -327,6 +352,8 @@ internal sealed class StudioWorkspace : UserControl
         if (!string.IsNullOrWhiteSpace(input) && state?.Analysis.Nodes.Count is not > 0 && !IsBusy)
         {
             editor.Text = input;
+            draft = null;
+            quick = false;
             state = new SentenceStudioState(new SentenceAnalysis(input));
             Render(updateSource: true);
         }
@@ -334,10 +361,14 @@ internal sealed class StudioWorkspace : UserControl
 
     internal void ShowAnalysis(SentenceAnalysis analysis)
     {
+        previewTimer.Stop();
+        var wasPreview = state?.IsPreview == true;
         var sameSource = state?.Analysis.OriginalText == analysis.OriginalText;
         state = sameSource && state is { } current ? current.WithAnalysis(analysis) : new SentenceStudioState(analysis);
+        draft = null;
         if (!sameSource)
         {
+            quick = false;
             tree = false;
             zoom = 1;
             beforeFocusOriginal = beforeFocusBlocks = null;
@@ -347,7 +378,7 @@ internal sealed class StudioWorkspace : UserControl
         analysisSource = analysis.OriginalText;
         editor.Text = analysis.OriginalText;
         editorPanel.IsVisible = false;
-        awaitingFirstFit = true;
+        awaitingFirstFit = !wasPreview || !sameSource;
         Render(updateSource: true);
         SetStatus(null);
     }
@@ -355,6 +386,7 @@ internal sealed class StudioWorkspace : UserControl
     internal void Discard()
     {
         closed = true;
+        previewTimer.Stop();
         pending?.Cancel();
         historyPopup.IsOpen = false;
         Localizer.Changed -= LanguageChanged;
@@ -394,14 +426,19 @@ internal sealed class StudioWorkspace : UserControl
         previous.IsEnabled = levels?.Previous is not null;
         next.IsEnabled = levels?.Next is not null;
         toggleAll.IsEnabled = state?.HasBranches == true;
-        exportButton.IsEnabled = nodes is { Count: > 0 } && !IsBusy;
+        exportButton.IsEnabled = state?.HasFinalAnalysis == true && nodes is { Count: > 0 } && !IsBusy;
         var allExpanded = state?.AreAllExpanded == true;
         toggleAll.Content = DesktopUi.Icon(allExpanded ? "collapse-all" : "expand-all");
         ToolTip.SetTip(toggleAll, TextKey(allExpanded ? "Studio.CollapseAll" : "Studio.ExpandAll"));
-        SetSelected(blocksButton, !tree);
-        SetSelected(treeButton, tree);
-        blocksButton.Content = ModeIcon(false, !tree);
-        treeButton.Content = ModeIcon(true, tree);
+        var reading = quick || nodes is not { Count: > 0 } && draft is not null;
+        quickButton.IsEnabled = draft is not null || nodes is { Count: > 0 };
+        if (reading) previous.IsEnabled = next.IsEnabled = toggleAll.IsEnabled = exportButton.IsEnabled = false;
+        focusButton.IsEnabled = !reading;
+        SetSelected(quickButton, reading);
+        SetSelected(blocksButton, !reading && !tree);
+        SetSelected(treeButton, !reading && tree);
+        blocksButton.Content = ModeIcon(false, !reading && !tree);
+        treeButton.Content = ModeIcon(true, !reading && tree);
         SetSelected(focusButton, state?.Focus is not null);
         SetSelected(fullButton, full);
         fullButton.Content = DesktopUi.Icon(full ? "collapse" : "expand");
@@ -428,6 +465,14 @@ internal sealed class StudioWorkspace : UserControl
         editorPanel.IsVisible = false;
         using var request = new CancellationTokenSource();
         pending = request;
+        if (source != state?.Analysis.OriginalText)
+        {
+            quick = tree = false;
+            analysisSource = null;
+            draft = null;
+            state = new SentenceStudioState(new SentenceAnalysis(source));
+            Render(updateSource: true);
+        }
         UpdateActions();
         SetStatus("Studio.Analyzing");
         try
@@ -440,46 +485,130 @@ internal sealed class StudioWorkspace : UserControl
             {
                 var result = await workspace.Chat.AnalyzeSentenceAsync(source, options, request.Token, new Progress<SentenceSpinePreview>(preview =>
                 {
-                    if (!closed && pending == request && !request.IsCancellationRequested) ShowPreview(preview);
+                    if (!closed && pending == request && !request.IsCancellationRequested && analysis is null) ShowPreview(preview);
                 }));
                 request.Token.ThrowIfCancellationRequested();
                 if (closed) return;
                 if (result is null) { SetStatus("Studio.Connect"); return; }
-                analysis = SentenceAnalysisBalance.Prepare(result.Result.Analysis);
+                analysis = result.Result.Analysis;
                 if (analysis.Nodes.Count == 0) { SetStatus("Studio.NoStructure"); return; }
-                ShowAnalysis(analysis);
+                try { ShowAnalysis(analysis); }
+                catch (Exception error) when (error is not OutOfMemoryException) { SetStatus("Studio.RenderFailed"); return; }
                 try { await workspace.Studio.SaveAsync(analysis, result.Result.Issues.Count == 0 ? options : null); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { SetStatus("Studio.HistorySaveFailed"); }
             }
             else ShowAnalysis(analysis);
         }
         catch (TimeoutException) { if (!closed) SetStatus("Studio.Timeout"); }
+        catch (InvalidDataException) { if (!closed) SetStatus("Studio.ValidationFailed"); }
+        catch (Lector.Infrastructure.ChatGpt.ChatGptServiceException error)
+        {
+            if (!closed) SetStatus(error.Code == "timeout" ? "Studio.Timeout" : ConversationManager.RequestErrorResource(error));
+        }
         finally
         {
+            previewTimer.Stop();
             pending = null;
-            ShowPreview(null);
-            if (!closed) UpdateActions();
+            if (!closed)
+            {
+                var discard = state?.IsPreview == true;
+                if (discard)
+                {
+                    state = new SentenceStudioState(new SentenceAnalysis(source));
+                    beforeFocusOriginal = beforeFocusBlocks = null;
+                    if (!request.IsCancellationRequested && draft is not null) UpdateReading(draft);
+                }
+                if (request.IsCancellationRequested || state?.HasFinalAnalysis == true) draft = null;
+                if (draft is null && state?.Analysis.Nodes.Count == 0) quick = false;
+                Render(updateSource: discard);
+            }
         }
     }
 
-    private void ShowPreview(SentenceSpinePreview? preview)
+    private void ShowPreview(SentenceSpinePreview preview)
     {
-        previewPanel.IsVisible = preview is not null;
-        if (preview is null) { previewContent.Content = null; return; }
-        var caption = DesktopUi.Text(TextKey("Studio.SpinePreview"), 12);
-        caption.StudioResource(TextBlock.ForegroundProperty, "Muted");
-        var body = new StackPanel { Spacing = 3 };
-        body.Children.Add(caption);
-        body.Children.Add(DesktopUi.Text(preview.Label, 12 * readingScale, true));
-        body.Children.Add(DesktopUi.Text(preview.Head, 15 * readingScale));
-        if (preview.BranchHead is not null)
+        if (preview.Lines.Count == 0) return;
+        if (draft is null && preview.IsBranched && state?.Analysis.Nodes.Count == 0) quick = true;
+        draft = preview.Lines;
+        if (state?.IsPreview == true && !quick)
         {
-            var branch = new StackPanel { Margin = new Thickness(12, 5, 0, 0), Spacing = 3 };
-            branch.Children.Add(DesktopUi.Text(preview.BranchLabel, 12 * readingScale, true));
-            branch.Children.Add(DesktopUi.Text(preview.BranchHead, 15 * readingScale));
-            body.Children.Add(branch);
+            if (!previewTimer.IsEnabled) previewTimer.Start();
+            return;
         }
-        previewContent.Content = new ScrollViewer { Content = body, MaxHeight = 152 };
+        UpdateReading(draft);
+        UpdateActions();
+        LayoutReading();
+    }
+
+    private void LayoutReading()
+    {
+        var complete = state?.Analysis.Nodes.Count > 0;
+        var show = quick || !complete && draft is not null;
+        previewPanel.IsVisible = show || draft is not null && state?.HasFinalAnalysis == true;
+        Grid.SetRow(previewPanel, show ? 1 : 0);
+        previewPanel.MaxHeight = show ? double.PositiveInfinity : 125;
+        if (show)
+        {
+            blocksScroll.IsVisible = graphLayout.IsVisible = false;
+            if (draft is null && state is { } current) UpdateReading(ReadingLine.From(current.Analysis, Culture.Name));
+        }
+    }
+
+    private void UpdateReading(IReadOnlyList<ReadingLine> lines)
+    {
+        var i = 0;
+        foreach (var line in lines)
+        {
+            if (i < readingBody.Children.Count && readingBody.Children[i].Tag is ReadingLine old && old == line)
+            {
+                i++;
+                continue;
+            }
+            var content = new StackPanel { Spacing = 2 };
+            if (line.Label.Length > 0)
+            {
+                var label = DesktopUi.Text(line.Label, 12 * readingScale, true);
+                label.StudioResource(TextBlock.ForegroundProperty, "AccentInk");
+                content.Children.Add(label);
+            }
+            if (line.Head.Length != 0)
+            {
+                var phrase = DesktopUi.Text(line.Head, 15 * readingScale, line.Depth == 0);
+                phrase.TextWrapping = TextWrapping.Wrap;
+                content.Children.Add(phrase);
+            }
+            if (!string.IsNullOrEmpty(line.Translation))
+            {
+                var translation = DesktopUi.Text(line.Translation, 12 * readingScale);
+                translation.TextWrapping = TextWrapping.Wrap;
+                translation.StudioResource(TextBlock.ForegroundProperty, "Muted");
+                content.Children.Add(translation);
+            }
+            var guide = DesktopUi.Text(line.Guide, 14 * readingScale, true);
+            guide.StudioResource(TextBlock.ForegroundProperty, "AccentInk");
+            guide.Margin = new Thickness(0, 0, 8, 0);
+            DockPanel.SetDock(guide, Dock.Left);
+            var row = Button("", () =>
+            {
+                if (state is null) return;
+                quick = true;
+                state.SelectOriginal(line.Span);
+                Render(updateSource: true);
+            });
+            row.Tag = line;
+            row.Content = new DockPanel { Children = { guide, content } };
+            row.HorizontalAlignment = HorizontalAlignment.Stretch;
+            row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            row.Margin = new Thickness(line.Depth == 0 ? 0 : 8, line.Depth == 0 ? 5 : 0, 0, 0);
+            row.Padding = new Thickness(6, 5);
+            SetSelected(row, state?.Selection == line.Span);
+            if (i == readingBody.Children.Count) readingBody.Children.Add(row);
+            else readingBody.Children[i] = row;
+            i++;
+        }
+        while (readingBody.Children.Count > i) readingBody.Children.RemoveAt(readingBody.Children.Count - 1);
+        foreach (var button in readingBody.Children.OfType<Button>())
+            if (button.Tag is ReadingLine line) SetSelected(button, state?.Selection == line.Span);
     }
 
     private void ToggleSource()
@@ -596,7 +725,7 @@ internal sealed class StudioWorkspace : UserControl
             ToggleFull();
             args.Handled = true;
         }
-        else if (!editor.IsFocused && (args.Key is Key.Left or Key.Right) &&
+        else if (!quick && !editor.IsFocused && (args.Key is Key.Left or Key.Right) &&
             (args.KeyModifiers == KeyModifiers.Control || args.KeyModifiers == KeyModifiers.Meta))
         {
             Change(value => value.MoveLevel(args.Key == Key.Right));
@@ -675,7 +804,13 @@ internal sealed class StudioWorkspace : UserControl
 
     private void SetMode(bool value)
     {
-        if (tree == value) return;
+        if (draft is not null && state is { HasFinalAnalysis: false } current)
+        {
+            previewTimer.Stop();
+            state = current.WithPreview(draft);
+        }
+        else if (tree == value && !quick) return;
+        quick = false;
         tree = value;
         if (tree) awaitingFirstFit = true;
         Render(updateSource: false);
@@ -732,6 +867,8 @@ internal sealed class StudioWorkspace : UserControl
         if (closed) return;
         UpdateActions();
         if (updateSource) FormatOriginal();
+        LayoutReading();
+        if (quick || draft is not null && state?.Analysis.Nodes.Count == 0) return;
         var offset = blocksScroll.Offset;
         var graphOffset = graphScroll.Offset;
         nodeControls.Clear();
@@ -1032,7 +1169,7 @@ internal sealed class StudioWorkspace : UserControl
 
     private async Task Export()
     {
-        if (state is not { } current || current.VisibleNodes().Count == 0 || TopLevel.GetTopLevel(this) is not { } top) return;
+        if (state is not { HasFinalAnalysis: true } current || current.VisibleNodes().Count == 0 || TopLevel.GetTopLevel(this) is not { } top) return;
         var formats = new[] { ".pdf", ".svg", ".emf", ".png", ".html" };
         var choices = formats.Select(extension => new FilePickerFileType(extension[1..].ToUpperInvariant()) { Patterns = ["*" + extension] }).ToArray();
         var chosen = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions

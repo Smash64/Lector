@@ -2,7 +2,11 @@ using System.Text;
 
 namespace Lector.Core.SentenceStudio;
 
-public sealed record SentenceSpinePreview(string Label, string Head, string? BranchLabel = null, string? BranchHead = null);
+public sealed record SentenceSpinePreview(string Label, string Head, string? BranchLabel = null, string? BranchHead = null)
+{
+    public bool IsBranched { get; init; }
+    public IReadOnlyList<ReadingLine> Lines { get; init; } = [];
+}
 
 internal sealed partial class SentenceOutlineReader
 {
@@ -95,5 +99,89 @@ internal sealed partial class SentenceOutlineReader
         }
 
         private string Label(Row row) => longPassage ? SentenceAnalysisService.FitLongLabel(row.Label) : row.Label;
+    }
+    // Incremental reading ignores unverified quotations. The final pass resolves ambiguous
+    // repetitions using both neighbors and enforces the full tree invariants.
+    internal sealed class LiveRows(string source, int offset, int baseDepth, bool compact, Action<ReadingLine[]> publish)
+    {
+        private readonly StringBuilder buffer = new();
+        private readonly SentenceOutlineReader aligner = new(source, []);
+        private readonly List<ReadingLine> lines = [];
+        private readonly LineTree tree = new(compact);
+        private readonly List<int> childLevels = [];
+        private string? language;
+        private bool done, attach, dirty, fallback;
+
+        internal void Append(ReadOnlySpan<char> chunk)
+        {
+            // EnumerateLines also recognizes Unicode line separators. Leave those and fenced
+            // payloads to the whole-payload importer so an embedded line cannot evade validation.
+            if (chunk.ContainsAny("\v\f\u0085\u2028\u2029")) fallback = true;
+            while (!chunk.IsEmpty && !done)
+            {
+                var end = chunk.IndexOfAny('\r', '\n');
+                buffer.Append(end == -1 ? chunk : chunk[..end]);
+                if (buffer.Length > SentenceAnalysisService.MaximumSourceLength + 512) { done = true; break; }
+                if (end < 0) break;
+                Read(buffer.ToString().AsSpan().Trim());
+                buffer.Clear();
+                chunk = chunk[(end + 1)..];
+            }
+            // A provider may pause indefinitely after a burst. Never depend on another
+            // token to flush completed rows. The active view coalesces layout work.
+            if (dirty)
+            {
+                publish(lines.ToArray());
+                dirty = false;
+            }
+        }
+
+        private void Read(ReadOnlySpan<char> line)
+        {
+            if (line.IsEmpty) return;
+            if (line.StartsWith("```")) { fallback = true; return; }
+            if (language is null)
+            {
+                if (line[0] == '@' && IsLanguageTag(line[1..].Trim()))
+                    language = line[1..].Trim().ToString();
+                else done = true;
+                return;
+            }
+            if (!tree.Accept(line)) { done = true; return; }
+            if (tree.Complete || tree.Current is not { } row) return;
+            if (line.StartsWith(DetailsPrefix, StringComparison.Ordinal))
+            {
+                if (attach)
+                {
+                    lines[^1] = lines[^1] with { Translation = row.Translation, Summary = row.Summary };
+                    dirty = true;
+                }
+                return;
+            }
+            attach = false;
+            var match = aligner.FindWithContext(row, 0, aligner.searchable.Length, verifyInterior: true);
+            // An empty junction or an ambiguous quote is not a visible parent.
+            // Its children must not attach to the previous sibling by accident.
+            if (childLevels.Count > tree.Depth) childLevels.RemoveRange(tree.Depth, childLevels.Count - tree.Depth);
+            var level = childLevels.Count == 0 ? baseDepth : childLevels[^1];
+            childLevels.Add(match?.Head is { Length: > 0 } ? level + 1 : level);
+            if (match?.Head is not { Length: > 0 } head) return;
+            row.UniqueQuote = match;
+            var start = aligner.originalOffsets[match.Value.Start];
+            var span = new TextSpan(offset + start, aligner.originalOffsets[match.Value.End] - start);
+            lines.Add(new(level, span, SentenceAnalysisService.FitLongLabel(row.Label), head)
+                { Type = row.Type, IsModifierGroup = row.IsModifierGroup });
+            dirty = attach = true;
+        }
+
+        internal SentenceAnalysis? Finish(SentenceAnalysis analysis, HashSet<string> issues)
+        {
+            if (fallback || done) return null;
+            if (buffer.Length != 0) Read(buffer.ToString().AsSpan().Trim());
+            if (fallback || done || language is null || !tree.Complete) return null;
+            var result = tree.Build(analysis, language, aligner);
+            issues.UnionWith(aligner.issues);
+            return result;
+        }
     }
 }

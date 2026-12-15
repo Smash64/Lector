@@ -130,7 +130,6 @@ public partial class SentenceStudioWorkspace : UserControl
             finally
             {
                 receiving = false;
-                AnalysisView.ShowSpinePreview(null);
             }
             request.Token.ThrowIfCancellationRequested();
             if (!OwnsView(revision))
@@ -147,7 +146,12 @@ public partial class SentenceStudioWorkspace : UserControl
                 SetStatus(analysisSource == source ? "Studio.Timeout" : "Studio.NoStructure");
                 return;
             }
-            ApplyAnalysis(analysis, analyzed: true);
+            try { ApplyAnalysis(analysis, analyzed: true); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                SetStatus("Studio.RenderFailed");
+                return;
+            }
             SetStatus(null);
 
             if (history is { } store)
@@ -165,6 +169,10 @@ public partial class SentenceStudioWorkspace : UserControl
             if (OwnsView(revision))
                 SetStatus(null);
         }
+        catch (InvalidDataException)
+        {
+            if (OwnsView(revision)) SetStatus("Studio.ValidationFailed");
+        }
         catch (TimeoutException)
         {
             if (OwnsView(revision))
@@ -173,7 +181,7 @@ public partial class SentenceStudioWorkspace : UserControl
         catch (ChatGptServiceException error)
         {
             if (OwnsView(revision))
-                SetStatus(ConversationManager.RequestErrorResource(error));
+                SetStatus(error.Code == "timeout" ? "Studio.Timeout" : ConversationManager.RequestErrorResource(error));
         }
         catch (AiProviderException error)
         {
@@ -187,6 +195,7 @@ public partial class SentenceStudioWorkspace : UserControl
         }
         finally
         {
+            if (OwnsView(revision)) AnalysisView.EndPreview(request.IsCancellationRequested);
             currentRequest = null;
             if (!closed)
                 SetEditingState();
@@ -414,10 +423,10 @@ public partial class SentenceStudioWorkspace : UserControl
     {
         var source = analysis.OriginalText;
         var preserve = displayedSource == source;
-        analysisSource = analyzed ? source : null;
-        displayedSource = source;
         analysis = analysis with { LegacyText = null };
         AnalysisView.ShowAnalysis(analysis, preserveState: preserve);
+        analysisSource = analyzed ? source : null;
+        displayedSource = source;
         SetEditingState();
     }
 

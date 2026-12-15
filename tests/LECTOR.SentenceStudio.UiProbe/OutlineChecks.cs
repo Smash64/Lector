@@ -9,6 +9,75 @@ using Lector.Core.SentenceStudio;
 
 internal static partial class Probe
 {
+    private static async Task VerifyFronted(SentenceStudioWorkspace studio, SentenceStudioView view,
+        RichTextBox original, FakeProvider provider)
+    {
+        var input = File.ReadAllText(Path.Combine(root, "tests", "Fixtures", "SentenceStudio", "French-fronted.txt"))
+            .ReplaceLineEndings("\n").Trim().Split("\n\n");
+        provider.Sections = input;
+        var before = provider.Requests;
+        Named<TextBox>(studio, "SourceEditor").Text = input[0];
+        var list = Named<ListBox>(view, "ReadingList");
+        var watch = Stopwatch.StartNew();
+        Click(Named<Button>(studio, "AnalyzeButton"));
+        try
+        {
+            await Until(() => list.IsVisible && list.Items.Count >= 5 && provider.Requests == before + 3,
+                "Local structure missing before the first token.");
+            var quickMs = watch.ElapsedMilliseconds;
+            var blocks = Named<ListBox>(view, "BlocksList");
+            var graph = Named<ContentControl>(view, "GraphHost");
+            Click(Named<Button>(view, "BlocksTab"));
+            view.UpdateLayout();
+            Require(blocks.IsVisible && blocks.Items.Count >= 5 && !list.IsVisible &&
+                !Named<Button>(view, "ExportImageButton").IsEnabled, "No local blocks before the first token.");
+            var blocksMs = watch.ElapsedMilliseconds;
+            var ids = BlockIds(blocks);
+            var lastId = ids.Single(id => BlockText(blocks, id).StartsWith("quand on", StringComparison.Ordinal));
+            SelectBlock(blocks, lastId);
+            Require(HighlightedText(original).StartsWith("quand on", StringComparison.Ordinal), "Draft block lost its source.");
+            Click(Named<Button>(view, "TreeTab"));
+            view.UpdateLayout();
+            await Until(() => graph.IsVisible && GraphElements(graph.Content).Contains(lastId), "No local tree before the first token.");
+            Console.WriteLine($"French fronted clause, elapsed from click with all three streams paused: outline {quickMs} ms, blocks {blocksMs} ms, tree {watch.ElapsedMilliseconds} ms ({ids.Count} cards).");
+            Click(GraphNodeButton(graph.Content, lastId));
+            Require(HighlightedText(original).StartsWith("quand on", StringComparison.Ordinal) &&
+                !Named<Button>(view, "ExportImageButton").IsEnabled, "Preview tree exported or lost the source span.");
+            SaveThemePreview(Window.GetWindow(view)!, "preview-tree");
+            Click(Named<Button>(view, "QuickTab"));
+        }
+        finally { provider.Resume.TrySetResult(); }
+        await Until(() => Named<Button>(studio, "StopButton").Visibility == Visibility.Collapsed, "Section merge timed out.");
+        await Pump();
+        Require(list.IsVisible && list.Items.Count >= 20 && provider.Requests == before + 3, "Missing translated quick tree.");
+        SaveThemePreview(Window.GetWindow(view)!, "quick-reading");
+        list.SelectedIndex = list.Items.Count - 1;
+        await Pump();
+        Require(HighlightedText(original) == "quand on s’éloigne des domaines les plus légitimes",
+            "Final section offsets drifted in the quick outline.");
+        Click(Named<Button>(view, "TreeTab"));
+        Require(Named<ContentControl>(view, "GraphHost").IsVisible, "Full tree unavailable after reading.");
+        provider.Sections = null;
+
+        // A reproducible scheduling comparison. Only the concurrency limit varies.
+        // Real service latency, rate limits and prompt processing are not simulated.
+        async Task<(long Time, string Cards)> Replay(bool concurrent)
+        {
+            var fake = new FakeProvider("") { Sections = input, SupportsThreeSentenceSections = concurrent, SectionDelayMs = 350 };
+            fake.Resume.SetResult();
+            var service = new SentenceAnalysisService(fake);
+            var timer = Stopwatch.StartNew();
+            var result = await service.AnalyzeAsync(SentenceSourceCleaner.Prepare(input[0]), "zh", "zh", null, null);
+            timer.Stop();
+            Require(result?.Result.Issues.Count == 0 && fake.Requests == 3, "Section replay failed.");
+            return (timer.ElapsedMilliseconds, System.Text.Json.JsonSerializer.Serialize(result!.Result.Analysis.Nodes));
+        }
+        var two = await Replay(false);
+        var three = await Replay(true);
+        Require(two.Cards == three.Cards, "Parallelism changed the validated result.");
+        Console.WriteLine($"Three fixed 350 ms mock responses: two slots {two.Time} ms, three slots {three.Time} ms, identical verified nodes.");
+    }
+
     private static async Task VerifyJunctionNumbers(SentenceStudioView view, ListBox blocks, RichTextBox original)
     {
         const string source = "Je lis, elle écrit quand le soir tombe, mais par précaution il marche lentement.";
@@ -201,9 +270,11 @@ internal static partial class Probe
         var compact = outline.Replace("les vertus, la sagesse, les habitudes, toute une vie secrète, invisible, surabondante et morale",
             "les vertus, ~ et morale", StringComparison.Ordinal);
         var split = compact.IndexOf("2 I|", StringComparison.Ordinal);
+        var advance = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var end = compact.IndexOf("@end", StringComparison.Ordinal);
         var response = new ScriptedAnalysis(source, SentenceAnalysisService.LongTaskName,
-            [(Task.CompletedTask, compact[..split]), (finish.Task, compact[split..])]);
+            [(Task.CompletedTask, compact[..split]), (advance.Task, compact[split..end]), (finish.Task, compact[end..])]);
         provider.Response = response;
         var requests = provider.Requests;
         var editor = Named<TextBox>(studio, "SourceEditor");
@@ -215,27 +286,48 @@ internal static partial class Probe
         var readingOffset = 0d;
         try
         {
-            await Until(() => preview.IsVisible && preview.DataContext is SentenceSpinePreview { BranchHead: not null },
+            await Until(() => preview.IsVisible && preview.DataContext is SentenceSpinePreview { BranchHead: not null } live && live.Lines.Any(l => l.Translation == translation),
                 "No readable spine or attachment appeared during a paused stream.");
             var shown = (SentenceSpinePreview)preview.DataContext;
             Require(shown.Head == "C’étaient de ces chambres de province" && shown.BranchHead == "qui … nous enchantent des mille odeurs" &&
                 stop.IsVisible && !blocks.IsVisible && !Named<Button>(view, "ExportImageButton").IsEnabled,
                 "An unverified structure became interactive or the preview failed to show its source-aligned heads.");
+            var quick = Named<ListBox>(view, "ReadingList");
+            Require(quick.IsVisible && shown.Lines.Any(l => l.Translation == translation) && quick.Items.Count >= 2,
+                "The quick tree is missing its in-stream translation or branch.");
             Click(Named<Button>(view, "TreeTab"));
-            Require(preview.IsVisible && Named<TextBlock>(view, "EmptyAnalysis").Visibility == Visibility.Collapsed,
-                "Switching to the tree hid the preview.");
+            var partialGraph = Named<ContentControl>(view, "GraphHost");
+            await Until(() => partialGraph.IsVisible && GraphElements(partialGraph.Content).Contains("preview-1"),
+                "Switching to the tree did not show the two source-aligned heads.");
+            Require(!preview.IsVisible && !Named<Button>(view, "ExportImageButton").IsEnabled &&
+                GraphNodeButton(partialGraph.Content, "preview-0").ToolTip is TextBlock { Text: translation },
+                "The preview tree lost its translation or enabled export.");
             Console.WriteLine($"Paused outline replay: readable spine and first relation displayed at {timer.Elapsed.TotalMilliseconds:F0} ms before releasing the remaining rows.");
+            advance.TrySetResult();
+            await Until(() => GraphElements(partialGraph.Content).Count > 10, "New cards did not stream into the tree.");
+            Click(Named<Button>(view, "BlocksTab"));
+            Require(blocks.IsVisible && blocks.Items.Count > 10 && !Named<Button>(view, "ExportImageButton").IsEnabled,
+                "The two previews did not share their rows.");
+            Click(Named<Button>(view, "TreeTab"));
             original.ScrollToVerticalOffset(36);
             await Pump();
             readingOffset = original.VerticalOffset;
         }
-        finally { finish.TrySetResult(); }
+        finally { advance.TrySetResult(); finish.TrySetResult(); }
         await Until(() => stop.Visibility == Visibility.Collapsed, "Odours outline never completed.");
         await Pump();
         Require(Math.Abs(original.VerticalOffset - readingOffset) < 2,
             $"Completing the preview moved the source reading position from {readingOffset} to {original.VerticalOffset}.");
         Require(!preview.IsVisible && preview.DataContext is null && provider.Requests == requests + 1 && editor.Text == source && !source.Contains("traverse52"),
             "The odours outline was not requested against the prepared source.");
+        Click(Named<Button>(view, "QuickTab"));
+        var reading = Named<ListBox>(view, "ReadingList");
+        await Pump();
+        Require(reading.IsVisible && reading.Items.Count == 26 && !Named<Button>(view, "ExportImageButton").IsEnabled,
+            "The full analysis did not project to a local compact tree.");
+        reading.SelectedIndex = 0;
+        await Pump();
+        Require(HighlightedText(original) == "C’étaient de ces chambres de province", "The compact heading did not highlight the original.");
         var watch = Stopwatch.StartNew();
         Click(Named<Button>(view, "BlocksTab"));
         SetAllBranches(view, expanded: true);

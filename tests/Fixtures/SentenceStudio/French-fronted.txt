@@ -1,0 +1,67 @@
+En visant à déterminer comment la disposition cultivée et la compétence culturelle appréhendées au\
+travers de la nature des biens consommés et de la manière de les consommer varient selon les catégories\
+d’agents et selon les terrains auxquels elles s’appliquent, depuis les domaines les plus légitimes comme\
+la peinture ou la musique jusqu’aux plus libres comme le vêtement, le mobilier ou la cuisine et, à\
+l’intérieur des domaines légitimes, selon les « marchés », « scolaire » ou « extra-scolaire », sur lesquels\
+elles sont offertes, on établit deux faits fondamentaux : d’une part la relation très étroite qui unit les\
+pratiques culturelles (ou les opinions afférentes) au capital scolaire (mesuré aux diplômes obtenus) et,\
+secondairement, à l’origine sociale (saisie au travers de la profession du père) et d’autre part le fait que,\
+à capital scolaire équivalent, le poids de l’origine sociale dans le système explicatif des pratiques ou des\
+préférences s’accroît quand on s’éloigne des domaines les plus légitimes.
+
+@fr
+0 S|主句|on établit deux faits fondamentaux
+=|研究发现|我们确立了两个基本事实
+1 D|前置副动词结构|En visant à déterminer
+=|研究目的|在试图确定……的过程中
+2 R|间接疑问从句|comment … varient
+=|变化情况|如何……发生变化
+3 N|并列主语|la disposition cultivée et la compétence culturelle
+=|研究对象|文化教养倾向和文化能力
+3 D|过去分词修饰主语|appréhendées au travers de
+=|考察方式|通过……加以考察
+4 P|第一项依据|la nature des biens consommés
+=|消费对象|所消费物品的性质
+4 C|并列补语|et de la manière de les consommer
+=|消费形式|以及消费这些物品的方式
+3 P|变化维度一|selon les catégories d’agents
+=|主体类别|根据行动者的类别
+3 P|变化维度二|et selon les terrains
+=|适用领域|以及根据不同领域
+4 R|auxquels -> terrains|auxquels elles s’appliquent
+=|适用范围|二者所适用的
+4 D|范围起点|depuis les domaines les plus légitimes comme la peinture ou la musique
+=|正统领域|从绘画或音乐等最具正统性的领域
+4 D|范围终点|jusqu’aux plus libres comme le vêtement, le mobilier ou la cuisine
+=|自由领域|到服饰、家具或烹饪等最自由的领域
+3 P|变化维度三|à l’intérieur des domaines légitimes, selon les « marchés », « scolaire » ou « extra-scolaire »
+=|市场类型|在正统领域内部，按学校内外不同的市场
+4 R|lesquels -> marchés|sur lesquels elles sont offertes
+=|展示场所|二者在这些市场上被提供、展示
+@end
+
+@fr
+0 S|第一项说明|d’une part la relation très étroite
+=|密切联系|一方面，非常密切的关系
+1 R|qui -> relation|qui unit les pratiques culturelles … au capital scolaire … à l’origine sociale
+=|文化实践与资本|将文化实践与学校教育资本……及社会出身联系起来
+2 I|括注|ou les opinions afférentes
+=|补充对象|或与之相关的观点
+2 D|修饰 capital|mesuré aux diplômes obtenus
+=|衡量方法|以所获文凭衡量
+2 D|修饰 origine|saisie au travers de la profession du père
+=|社会出身|通过父亲的职业加以把握
+@end
+
+@fr
+0 S|第二项说明|et d’autre part le fait que
+=|第二个事实|另一方面，……这一事实
+1 D|条件|à capital scolaire équivalent
+=|同等条件|在学校教育资本相同的情况下
+1 R|内容从句|le poids de l’origine sociale … s’accroît
+=|解释权重|社会出身的权重……增大
+2 P|范围|dans le système explicatif des pratiques ou des préférences
+=|解释体系|在解释实践或偏好的体系中
+2 R|时间从句|quand on s’éloigne des domaines les plus légitimes
+=|领域差异|随着人们远离最具正统性的领域
+@end

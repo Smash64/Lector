@@ -1,6 +1,9 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:s="clr-namespace:System;assembly=mscorlib">
+    <s:String x:Key="Studio.Quick">Quick outline</s:String>
+    <s:String x:Key="Studio.ValidationFailed">Could not verify the structure against the text. Please retry.</s:String>
+    <s:String x:Key="Studio.RenderFailed">Analysis received, but the diagram could not be displayed.</s:String>
     <s:String x:Key="Studio.History">History</s:String>
     <s:String x:Key="Studio.HistoryLoading">Loading history…</s:String>
     <s:String x:Key="Studio.HistoryEmpty">No saved analyses</s:String>
@@ -15,12 +18,12 @@
     <s:String x:Key="Studio.Stop">Cancel analysis</s:String>
     <s:String x:Key="Studio.Source">Edit source text</s:String>
     <s:String x:Key="Studio.SourceHint">Paste a sentence or passage. Analysis uses the text as written.</s:String>
-    <s:String x:Key="Studio.Analyzing">Analyzing the sentence…</s:String>
+    <s:String x:Key="Studio.Analyzing">Analyzing… Preview the blocks or tree as they fill in.</s:String>
     <s:String x:Key="Studio.Connect">Connect an AI service in Settings to analyze this passage.</s:String>
     <s:String x:Key="Studio.Failed">Unable to analyze this passage. Try again.</s:String>
     <s:String x:Key="Studio.NoStructure">GPT returned no usable syntax structure. Try analyzing the passage again.</s:String>
     <s:String x:Key="Studio.SourceTooLong">Online analysis supports up to 12,000 UTF-16 units. Select a shorter passage to analyze.</s:String>
-    <s:String x:Key="Studio.Timeout">GPT hasn’t returned usable new analysis. You can retry. The current content is preserved.</s:String>
+    <s:String x:Key="Studio.Timeout">Analysis timed out. Retry to reuse verified sections.</s:String>
     <s:String x:Key="Studio.Archive">Archive</s:String>
     <s:String x:Key="Studio.ArchiveCategories">Categories</s:String>
     <s:String x:Key="Studio.ArchiveAll">All analyses</s:String>

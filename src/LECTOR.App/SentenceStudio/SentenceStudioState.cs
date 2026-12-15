@@ -17,6 +17,23 @@ internal sealed class SentenceStudioState(SentenceAnalysis analysis)
     private IReadOnlyList<SyntaxNode>? visibleNodes;
 
     public SentenceAnalysis Analysis { get; } = analysis;
+    private IReadOnlyList<ReadingLine>? previewRows;
+    internal bool IsPreview => previewRows is not null;
+    internal bool HasFinalAnalysis => !IsPreview && Analysis.Nodes.Count > 0;
+
+    // Both desktop views materialize only the latest outline and only on demand.
+    // A fresh request for the same sentence must leave the verified tree intact.
+    internal SentenceStudioState WithPreview(IReadOnlyList<ReadingLine> rows)
+    {
+        if (HasFinalAnalysis || ReferenceEquals(rows, previewRows)) return this;
+        var nodes = ReadingLine.PreviewNodes(Analysis.OriginalText, rows);
+        if (nodes.Count == 0) return this;
+        var next = WithAnalysis(Analysis with { Nodes = nodes });
+        next.previewRows = rows;
+        if (!IsPreview) next.SetAll(true);
+        return next;
+    }
+
     public string? NodeId { get; private set; }
     public TextSpan? Selection { get; private set; }
     public TextSpan? Focus { get; private set; }
@@ -56,7 +73,11 @@ internal sealed class SentenceStudioState(SentenceAnalysis analysis)
     {
         if (byId.TryGetValue(previous.Id, out var node) && node.NodeType == previous.NodeType && node.Span == previous.Span)
             return node;
-        return bySpecificity.FirstOrDefault(item => item.NodeType == previous.NodeType && item.Span == previous.Span);
+        var exact = bySpecificity.FirstOrDefault(item => item.NodeType == previous.NodeType && item.Span == previous.Span);
+        if (exact is not null || !previous.Id.StartsWith("preview-", StringComparison.Ordinal)) return exact;
+        // A streamed branch grows as its children arrive. Preserve explicit folds by
+        // source anchor, never by its transient row number.
+        return bySpecificity.FirstOrDefault(item => item.Head == previous.Head && item.Span.Contains(previous.Span));
     }
 
     public bool MoveLevel(bool forward)

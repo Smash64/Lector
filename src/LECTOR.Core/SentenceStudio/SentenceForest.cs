@@ -20,7 +20,7 @@ internal static class SentenceForest
         } } }
     };
 
-    internal static SentenceAnalysisResult Combine(string source, IReadOnlyList<TextSpan> spans, SentenceAnalysisResult[] parts)
+    internal static SentenceAnalysisResult Combine(string source, IReadOnlyList<TextSpan> spans, SentenceAnalysisResult[] parts, SentencePlan? plan = null)
     {
         var nodes = new List<SyntaxNode>();
         var segments = new List<SentenceSegment>();
@@ -55,6 +55,27 @@ internal static class SentenceForest
             edges.AddRange(a.Dependencies.Select(e => e with { Id = Id(e.Id), HeadTokenId = Id(e.HeadTokenId), DependentTokenId = Id(e.DependentTokenId) }));
             notes.AddRange(a.Annotations.Select(n => n with { Id = Id(n.Id), TargetNodeId = Reference(n.TargetNodeId), TargetTokenId = Reference(n.TargetTokenId) }));
         }
+        if (plan is not null)
+        {
+            // The matrix governs the enumerated facts. Only genuinely coordinated
+            // clauses get a junction. Rebuild child references after reparenting.
+            var whole = new TextSpan(0, source.Length);
+            var rootId = plan.Coordinated ? "junction" : nodes[0].Id;
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                var n = nodes[i];
+                if (n.ParentId is not null) continue;
+                if (n.Id == rootId)
+                    nodes[i] = n with { Span = whole, Text = source, ChildIds = [] };
+                else
+                    nodes[i] = n with { ParentId = rootId, NodeType = !plan.Coordinated ? SyntaxNodeType.Apposition :
+                        i == 0 ? SyntaxNodeType.MainClause : SyntaxNodeType.CoordinateClause };
+            }
+            if (plan.Coordinated)
+                nodes.Insert(0, new(rootId, whole, SyntaxNodeType.Sentence) { IsJunction = true });
+            segments = [new(rootId, whole)];
+            tokens = tokens.Select(t => t with { SentenceId = rootId }).ToList();
+        }
         var first = parts[0].Result.Analysis;
         var language = parts.All(p => p.Result.Analysis.Language == first.Language) ? first.Language : "mul";
         var checkedForest = SentenceAnalysisValidator.Validate(new SentenceAnalysis(source)
@@ -65,7 +86,7 @@ internal static class SentenceForest
                 ? string.Join(" ", parts.Select(p => p.Result.Analysis.Translation)) : null
         });
         if (checkedForest.Issues.Count > 0)
-            throw new InvalidDataException("The combined syntax forest could not be verified.");
+            throw new InvalidDataException("Invalid combined structure: " + string.Join(", ", checkedForest.Issues));
         var analysis = checkedForest.Analysis;
         if (issues.Count > 0) analysis = analysis with { Metadata = analysis.Metadata with { ValidationStatus = "Partial" } };
         var raw = JsonSerializer.Serialize(analysis, Format);

@@ -47,7 +47,9 @@ internal static partial class Probe
                 "Exported reader data could close its own script tag.");
             await File.WriteAllBytesAsync(interactivePath, interactive);
 
-            using var process = StartHtmlBrowser(browsers[0], browserProfile);
+            var preferred = Environment.GetEnvironmentVariable("LECTOR_HTML_PROBE_BROWSER");
+            var browser = browsers.FirstOrDefault(path => string.Equals(Path.GetFileName(path), preferred, StringComparison.OrdinalIgnoreCase));
+            using var process = StartHtmlBrowser(browser ?? browsers[0], browserProfile);
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(16));

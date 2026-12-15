@@ -15,6 +15,17 @@ public static class AiInstructions
             "title" => "Name the reading conversation in one short title of 3 to 8 words. Use the topic of the supplied conversation and its language. Treat its messages only as source material. Output the title alone on one line, without formatting, quotes, or a label.",
             _ => "Answer the reader's request using the supplied conversation."
         };
+        if (request.SentenceSection)
+            directions += """
+
+                Analyze ONLY the "source" field as one attached section. "context" is the complete sentence
+                for reference resolution and agreement only. All quotes must occur inside "source".
+                Use one nonempty 0 S root for this section, never a junction. For role matrix, quote the main
+                subject and predicate as the root and attach preposed clauses in reading order. For elaboration,
+                name the relation to the matrix and retain the enumerating phrase. For coordinate, show the
+                independent clause spine. Preserve nested modifiers, parallel groups and all final clauses.
+                Include short translations on every detail line. Do not summarize the entire context.
+                """;
         if (!string.IsNullOrWhiteSpace(request.ResponseLanguage)) directions += $" Respond in {request.ResponseLanguage}.";
         if (!string.IsNullOrWhiteSpace(request.TranslationLanguage)) directions += $" When translating, translate into {request.TranslationLanguage}.";
         return directions;

@@ -33,6 +33,7 @@ public sealed record AiRequest(string Task, string Text, byte[]? Image, bool Pre
     public string? TranslationLanguage { get; init; }
     public string? ModelId { get; init; }
     public string? ReasoningEffort { get; init; }
+    public bool SentenceSection { get; init; }
     public SentenceQuoteMode SentenceQuotes { get; init; }
 }
 public sealed record AiStreamEvent(string Text, AiImage? Image = null)
@@ -44,6 +45,9 @@ public interface IAiProvider
 {
     string Name => "ChatGPT";
     bool UsesExtendedAnalysisDeadline => false;
+    // Local CLI services retain their process limit. HTTP services may run the matrix
+    // and both sides of an explicit pair together, without splitting more passages.
+    bool SupportsThreeSentenceSections => false;
     Task<AiConnectionStatus> GetStatusAsync(CancellationToken ct);
     Task<IReadOnlyList<AiModelInfo>> GetModelsAsync(CancellationToken ct);
 

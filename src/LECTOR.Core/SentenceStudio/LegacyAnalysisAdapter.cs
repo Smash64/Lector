@@ -59,7 +59,8 @@ public static partial class LegacyAnalysisAdapter
         Convert(originalText, analysisText, language, provider, model, compactQuotes: true);
 
     internal static SentenceAnalysisValidation Convert(string originalText, string analysisText,
-        string? language, string? provider, string? model, bool compactQuotes)
+        string? language, string? provider, string? model, bool compactQuotes,
+        SentenceOutlineReader.LiveRows? live = null)
     {
         ArgumentNullException.ThrowIfNull(originalText);
         ArgumentNullException.ThrowIfNull(analysisText);
@@ -80,6 +81,11 @@ public static partial class LegacyAnalysisAdapter
         };
         if (originalText.Length > SentenceAnalysisValidator.MaximumSourceLength)
             return JoinIssues(SentenceAnalysisValidator.Validate(analysis), issues);
+
+        // A clean stream already contains the parsed outline. Always run final sibling alignment
+        // and validation; noncanonical responses take the original import path.
+        if (live?.Finish(analysis, issues) is { } parsed)
+            return JoinIssues(SentenceAnalysisValidator.Validate(parsed), issues);
 
         if (!SentenceOutlineReader.TryReadLines(analysis, legacyText, issues, compactQuotes, out var structured) &&
             !TryReadJson(analysis, legacyText, issues, out structured))

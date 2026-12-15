@@ -12,6 +12,7 @@ public sealed record ChatGptAccount(string ClientId, string Label, bool IsActive
 
 public sealed class ChatGptAiProvider : IAiProvider, IDisposable
 {
+    public bool SupportsThreeSentenceSections => true;
     private static readonly TimeSpan CatalogLifetime = TimeSpan.FromMinutes(10);
     private readonly IChatGptStateStore store;
     private readonly HttpClient http;
@@ -28,6 +29,7 @@ public sealed class ChatGptAiProvider : IAiProvider, IDisposable
         public string Access { get; } = access;
         public CancellationToken Lifetime { get; } = lifetime;
         public ModelCatalog? Catalog;
+        public SemaphoreSlim CatalogGate { get; } = new(1, 1);
     }
 
     private sealed record ModelCatalog(long FetchedAt, IReadOnlyList<AiModelInfo> Models);
@@ -192,7 +194,16 @@ public sealed class ChatGptAiProvider : IAiProvider, IDisposable
                 Interlocked.CompareExchange(ref connection.Catalog, null, cached);
             }
         }
-        var models = await RefreshCatalogAsync(connection, ct).ConfigureAwait(false);
+        // Cold concurrent branches share one lookup, never a response stream.
+        // The explicit model refresh in Settings still bypasses the cache.
+        IReadOnlyList<AiModelInfo> models;
+        await connection.CatalogGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            models = Volatile.Read(ref connection.Catalog) is { } fresh && Stopwatch.GetElapsedTime(fresh.FetchedAt) < CatalogLifetime
+                ? fresh.Models : await RefreshCatalogAsync(connection, ct).ConfigureAwait(false);
+        }
+        finally { connection.CatalogGate.Release(); }
         return await OpenResponseAsync(connection.Access, models, request, ct).ConfigureAwait(false);
     }
 

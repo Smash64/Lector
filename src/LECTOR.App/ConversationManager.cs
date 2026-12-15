@@ -104,6 +104,7 @@ internal sealed class ConversationManager(IConversationRepository repository, IA
 
     public async Task RefreshConnectionAsync(bool accountChanged = false)
     {
+        if (accountChanged) sentenceSession.Clear();
         if (accountChanged)
         {
             CancelGeneration();
@@ -284,12 +285,18 @@ internal sealed class ConversationManager(IConversationRepository repository, IA
             model, effort, settings.Service);
     }
 
+    private readonly SentenceAnalysisSession sentenceSession = new();
+
     internal Task<SentenceAnalysisResult?> AnalyzeSentenceAsync(string source, SentenceAnalysisOptions options, CancellationToken ct,
         IProgress<SentenceSpinePreview> preview) =>
         Task.Run(() =>
         {
             var service = ResolveService(readSettings() with { Service = options.Service });
-            return new SentenceAnalysisService(service).AnalyzeAsync(source, options.ResponseLanguage, options.TranslationLanguage,
+            return new SentenceAnalysisService(service)
+            {
+                Session = sentenceSession,
+                IsTransient = error => error is ChatGptServiceException { Code: "timeout" or "transport_failure" or "interrupted" }
+            }.AnalyzeAsync(source, options.ResponseLanguage, options.TranslationLanguage,
                 options.ModelId, options.ReasoningEffort, ct, preview);
         }, ct);
 

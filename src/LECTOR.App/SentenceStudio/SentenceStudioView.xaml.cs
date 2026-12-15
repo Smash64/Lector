@@ -26,7 +26,7 @@ public partial class SentenceStudioView : UserControl
 
     private double ReadingScale => (double)GetValue(ReadingFontSizeProperty) / LectorSettings.DefaultChatFontSize;
 
-    private enum StudioMode { Blocks, Tree }
+    private enum StudioMode { Blocks, Tree, Quick }
 
     private static readonly FontFamily ReadingFont = new("Georgia, Cambria, SimSun, Yu Mincho, Segoe UI");
     private sealed record SourceRun(Run Run, TextSpan Span);
@@ -51,6 +51,8 @@ public partial class SentenceStudioView : UserControl
     private IReadOnlyList<SyntaxNode> renderedNodes = [];
     private SentenceStudioState? state;
     private StudioMode mode;
+    private readonly DispatcherTimer previewTimer = new(DispatcherPriority.Background)
+        { Interval = TimeSpan.FromMilliseconds(160) };
     private bool structureFullScreen;
     private bool exportingImage;
     private TextSpan? selectionBeforeFullScreen;
@@ -70,6 +72,17 @@ public partial class SentenceStudioView : UserControl
     public SentenceStudioView()
     {
         InitializeComponent();
+        ReadingList.ItemsSource = readingRows;
+        previewTimer.Tick += (_, _) =>
+        {
+            previewTimer.Stop();
+            if (mode != StudioMode.Quick && state is { IsPreview: true } current &&
+                SpinePreviewPanel.DataContext is SentenceSpinePreview latest)
+            {
+                state = current.WithPreview(latest.Lines);
+                RefreshPanels();
+            }
+        };
         ApplyReadingSize();
         SetResourceReference(ReadingFontSizeProperty, "ChatContentFontSize");
         Loaded += (_, _) =>
@@ -83,6 +96,7 @@ public partial class SentenceStudioView : UserControl
         Unloaded += (_, _) =>
         {
             Localizer.Changed -= LocaleChanged;
+            previewTimer.Stop();
             SetSelectingOriginal(false);
             readingScrollRevision++;
             blockScrollRevision++;
@@ -97,6 +111,14 @@ public partial class SentenceStudioView : UserControl
     public void ShowAnalysis(SentenceAnalysis analysis, bool preserveState = false)
     {
         ArgumentNullException.ThrowIfNull(analysis);
+        previewTimer.Stop();
+        SpinePreviewPanel.DataContext = null;
+        readingProjection = null;
+        if (!preserveState || state?.Analysis.OriginalText != analysis.OriginalText)
+        {
+            readingRows.Clear();
+            ViewerFor(ReadingList)?.ScrollToTop();
+        }
         var previousSource = originalProjection;
         var previousSelection = state?.Selection;
         double? previousOffset = null;
@@ -213,15 +235,101 @@ public partial class SentenceStudioView : UserControl
         Grid.SetRowSpan(AnalysisPane, structureFullScreen ? 3 : 1);
     }
 
-    private void LocaleChanged(object? sender, EventArgs e) => RefreshPanels();
-
-    internal void ShowSpinePreview(SentenceSpinePreview? preview)
+    private void LocaleChanged(object? sender, EventArgs e)
     {
+        readingProjection = null;
+        RefreshPanels();
+    }
+
+    private sealed record ReadingRow(ReadingLine Line)
+    {
+        public Thickness Indent => new(Line.Depth == 0 ? 0 : 8, Line.Depth == 0 ? 5 : 0, 0, 0);
+    }
+    private readonly System.Collections.ObjectModel.ObservableCollection<ReadingRow> readingRows = [];
+    private SentenceAnalysis? readingProjection;
+
+    internal void ShowSpinePreview(SentenceSpinePreview preview)
+    {
+        if (state is null || preview.Lines.Count == 0) return;
+        var first = SpinePreviewPanel.DataContext is null;
+        if (first && preview.IsBranched && state.Analysis.Nodes.Count == 0) mode = StudioMode.Quick;
         SpinePreviewPanel.DataContext = preview;
-        SpinePreviewPanel.Visibility = preview is null ? Visibility.Collapsed : Visibility.Visible;
-        PreviewBranch.Visibility = preview?.BranchHead is null ? Visibility.Collapsed : Visibility.Visible;
-        EmptyAnalysis.Visibility = preview is null && BlocksList.Visibility != Visibility.Visible && GraphHost.Visibility != Visibility.Visible
-            ? Visibility.Visible : Visibility.Collapsed;
+        if (state.IsPreview && mode != StudioMode.Quick)
+        {
+            // Coalesce all branches and detail lines into at most one visible layout per tick.
+            // Do not restart this timer on each token: continuous output must still paint.
+            if (!previewTimer.IsEnabled) previewTimer.Start();
+            return;
+        }
+        UpdateReading(preview.Lines);
+        if (first) RefreshPanels();
+        else if (state.Selection is { } selection)
+        {
+            updatingView = true;
+            try { ReadingList.SelectedItem = readingRows.FirstOrDefault(r => r.Line.Span == selection); }
+            finally { updatingView = false; }
+        }
+    }
+
+    internal void EndPreview(bool cancelled)
+    {
+        previewTimer.Stop();
+        if (SpinePreviewPanel.DataContext is not SentenceSpinePreview latest) return;
+        if (state is { IsPreview: true } partial)
+        {
+            state = new SentenceStudioState(new SentenceAnalysis(partial.Analysis.OriginalText));
+            beforeFocus = null;
+            graph?.ResetViewport();
+            FormatOriginal();
+            HighlightOriginal(reveal: false);
+            if (!cancelled)
+            {
+                mode = StudioMode.Quick;
+                UpdateReading(latest.Lines);
+                RefreshPanels();
+            }
+        }
+        if (!cancelled && state?.Analysis.Nodes.Count == 0) return;
+        SpinePreviewPanel.DataContext = null;
+        readingProjection = null;
+        if (state?.Analysis.Nodes.Count == 0) readingRows.Clear();
+        RefreshPanels();
+    }
+
+    private void UpdateReading(IReadOnlyList<ReadingLine> lines)
+    {
+        var wasUpdating = updatingView;
+        updatingView = true;
+        try
+        {
+            // Preserve containers and the scroll position while translations stream in.
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (i == readingRows.Count) readingRows.Add(new(lines[i]));
+                else if (readingRows[i].Line != lines[i]) readingRows[i] = new(lines[i]);
+            }
+            while (readingRows.Count > lines.Count) readingRows.RemoveAt(readingRows.Count - 1);
+        }
+        finally { updatingView = wasUpdating; }
+    }
+
+    private void Reading_Scroll(object sender, MouseWheelEventArgs e)
+    {
+        if (state?.Analysis.Nodes.Count == 0) mode = StudioMode.Quick;
+    }
+
+    private void Reading_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (updatingView || state is null || ReadingList.SelectedItem is not ReadingRow row) return;
+        mode = StudioMode.Quick;
+        state.SelectOriginal(row.Line.Span);
+        ApplySelection(revealBlock: false, revealOriginal: true);
+    }
+
+    private void Quick_Click(object sender, RoutedEventArgs e)
+    {
+        ClearFocusMode();
+        SetMode(StudioMode.Quick);
     }
 
     private static void SetActionLabel(Button button, string label, string? hint = null)
@@ -237,9 +345,26 @@ public partial class SentenceStudioView : UserControl
         updatingView = true;
         try
         {
-            BlocksTab.Tag = mode == StudioMode.Blocks ? "Selected" : null;
-            TreeTab.Tag = mode == StudioMode.Tree ? "Selected" : null;
+            var complete = current.HasFinalAnalysis;
+            var quick = current.Analysis.Nodes.Count > 0 ? mode == StudioMode.Quick : SpinePreviewPanel.DataContext is not null;
+            QuickTab.IsEnabled = complete || SpinePreviewPanel.DataContext is not null;
+            QuickTab.Tag = quick ? "Selected" : null;
+            BlocksTab.Tag = !quick && mode == StudioMode.Blocks ? "Selected" : null;
+            TreeTab.Tag = !quick && mode == StudioMode.Tree ? "Selected" : null;
+            var retrying = complete && SpinePreviewPanel.DataContext is not null;
+            Grid.SetRow(SpinePreviewPanel, retrying && !quick ? 0 : 1);
+            SpinePreviewPanel.MaxHeight = retrying && !quick ? 125 : double.PositiveInfinity;
+            SpinePreviewPanel.Visibility = quick || retrying ? Visibility.Visible : Visibility.Collapsed;
+            if (quick && complete && !retrying && !ReferenceEquals(readingProjection, current.Analysis))
+            {
+                UpdateReading(ReadingLine.From(current.Analysis, Localizer.Culture.Name));
+                readingProjection = current.Analysis;
+            }
+            if (quick)
+                ReadingList.SelectedItem = readingRows.FirstOrDefault(r => r.Line.Span == current.Selection);
             RefreshLevelActions(current);
+            FocusButton.IsEnabled = !quick;
+            if (quick) PreviousLevelButton.IsEnabled = NextLevelButton.IsEnabled = ToggleAllButton.IsEnabled = false;
             FocusButton.Tag = current.Focus is null ? null : "Selected";
             SetActionLabel(FocusButton, current.Focus is null ? "Studio.Focus" : "Studio.ExitFocus",
                 current.Focus is null ? "Studio.FocusHint" : null);
@@ -250,7 +375,7 @@ public partial class SentenceStudioView : UserControl
                 FocusCaption.ToolTip = Preview(Slice(focus), 220).ReplaceLineEndings(" ");
             }
             var nodes = current.VisibleNodes();
-            ExportImageButton.IsEnabled = !exportingImage && nodes.Count > 0;
+            ExportImageButton.IsEnabled = complete && !quick && !exportingImage && nodes.Count > 0;
             var showGraph = mode == StudioMode.Tree && nodes.Count > 0;
             GraphHost.Visibility = showGraph ? Visibility.Visible : Visibility.Collapsed;
             var showBlocks = mode == StudioMode.Blocks && nodes.Count > 0;
@@ -330,7 +455,7 @@ public partial class SentenceStudioView : UserControl
 
     private async void ExportImage_Click(object sender, RoutedEventArgs args)
     {
-        if (exportingImage || state is not { } current || Window.GetWindow(this) is not { IsVisible: true } owner)
+        if (exportingImage || state is not { HasFinalAnalysis: true } current || Window.GetWindow(this) is not { IsVisible: true } owner)
             return;
 
         var dialog = ExportDefaults.CreateDialog(current.Analysis, mode == StudioMode.Tree,
@@ -354,7 +479,7 @@ public partial class SentenceStudioView : UserControl
         finally
         {
             exportingImage = false;
-            ExportImageButton.IsEnabled = state?.VisibleNodes().Count > 0;
+            ExportImageButton.IsEnabled = mode != StudioMode.Quick && state is { HasFinalAnalysis: true } ready && ready.VisibleNodes().Count > 0;
             SetActionLabel(ExportImageButton, "Studio.ExportImage", "Studio.ExportVisibleStructure");
         }
     }
@@ -831,7 +956,13 @@ public partial class SentenceStudioView : UserControl
 
     private void SetMode(StudioMode next)
     {
-        if (mode == next)
+        if (state is { HasFinalAnalysis: false } current && SpinePreviewPanel.DataContext is SentenceSpinePreview latest)
+        {
+            previewTimer.Stop();
+            if (next == StudioMode.Quick) UpdateReading(latest.Lines);
+            else state = current.WithPreview(latest.Lines);
+        }
+        else if (mode == next)
             return;
         if (BlocksList.IsVisible && ViewerFor(BlocksList) is { } view)
             blockOffset = view.VerticalOffset;
@@ -884,7 +1015,7 @@ public partial class SentenceStudioView : UserControl
 
     internal bool TryMoveLevelShortcut(Key key, ModifierKeys modifiers)
     {
-        if (modifiers != ModifierKeys.Control || key is not (Key.Left or Key.Right))
+        if (mode == StudioMode.Quick || modifiers != ModifierKeys.Control || key is not (Key.Left or Key.Right))
             return false;
 
         MoveLevel(forward: key == Key.Right);
